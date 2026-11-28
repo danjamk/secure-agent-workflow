@@ -285,6 +285,69 @@ type History = {
 // 202 { requestId: string; state: "pausing" | "resuming" }; repeating one in effect is 202, no change.
 ```
 
+## History records
+
+The route contract is the live view: the current state and the last 24 hours, rewritten each pass. History is a log of what happened, which nothing rewrites. Every runtime records the same three kinds of record, so the console, `/api/history` and any audit read one format whichever runtime they look at. These definitions are the copy this repo's code reads of claude-shared's run-record standard. A change starts in the standard, then comes here in the same form.
+
+**Where the records go.** A local host's dispatcher appends them to one file per source per local day, next to its snapshot feed (ADR-012). The orchestrator keeps the same records in its own store, and exports them when the console needs them. `/api/history` (Route contract) serves aggregates of them.
+
+```ts
+// Written once, when a run ends: the Runs row as it stood then, plus these fields.
+type RunRecord = Runs["runs"][number] & {
+  schema: "run-record/1";
+  source: string;                 // which runtime instance wrote it: the dispatcher's workspace, or the orchestrator's name
+  host: string;                   // the machine it ran on
+  attempt: number;                // 1 for the first run of this issue, then 2, 3, ...
+  endedBy: "agent" | "timeout" | "budget" | "dispatcher_stop" | "found_dead";
+  tokens: { input: number; output: number; cacheRead: number; cacheWrite: number } | null;
+  durationS: number;              // endedAt minus startedAt, in seconds
+  budgetUsd: number | null;       // the run's budget cap
+  blockedReason: string | null;   // set when the run ended blocked: the handoff note's question
+};
+
+// When a PR's fate is seen. It comes later than the run that opened it, so it's its own
+// record. Readers join outcomes to runs on repo and pr.
+type PrOutcome = {
+  schema: "pr-outcome/1";
+  source: string; repo: string;
+  pr: number; issue: number | null;
+  outcome: "merged" | "sent_back" | "needs_operator" | "closed";
+  at: string;
+  by: string;                     // "dispatcher", the reviewing session, or the operator's login
+};
+
+// When a pause or resume (ADR-013) is applied or rejected.
+type Control = {
+  schema: "control/1";
+  source: string; id: string;     // id is the request's
+  action: "pause" | "resume";
+  by: string; reason: string;     // who asked, and why
+  requestedAt: string; appliedAt: string;
+  result: string;                 // "applied", or "rejected: <why>"
+};
+```
+
+Rules:
+
+- **One JSON object per line, append only.** Every line carries `schema`. A writer appends whole lines, one write each, and a reader skips a partial last line. Records are kept indefinitely; at a few kilobytes a day there's no rotation, to be revisited at 100 MB.
+- **Unknown is `null`, never `0`.** A run with no cost figure is unknown, not free.
+- **Times are ISO 8601 UTC, and money is USD as a number,** as in the route contract.
+- **No secrets, prompts, file contents or company data in a record.** Issue titles and URLs are fine.
+- **Interrupted runs aren't failures.** A run with `endedBy` `dispatcher_stop` or `found_dead` stays out of failure rates. Its cost still counts.
+- **Versions.** Adding a field keeps the version. Renaming or removing one, or changing what it means, bumps it, as in `run-record/2`. Readers accept every version they know.
+
+The measures the console computes from them, the same way the ceremonies do:
+
+| Measure | Formula |
+| --- | --- |
+| Failure rate | Run records with `state` `failed` and `endedBy` `agent`, divided by runs, leaving out interrupted runs |
+| Hold rate | PR outcomes that are `sent_back`, divided by all PR outcomes |
+| Merged without the operator | `merged` outcomes whose `by` isn't an operator login, divided by all `merged` outcomes |
+| Cost per merged PR | The sum of `costUsd` over runs whose PR merged, divided by merged PRs |
+| Spend | The sum of `costUsd` in the window, over all runs |
+
+Time from an issue being ready to its merge needs the ready time, which no record carries yet, so it's left out until one does.
+
 ## Wave 1: Phase 1 console
 
 Milestone: `Wave 1: Console phase 1`
@@ -603,3 +666,7 @@ Things the console needs that the dependencies or the design don't provide. None
 1. **The design has no Pause or Resume control and no per-source panel.** Wave issues can't edit `console/design/`. Recommended: Claude Design adds both, on the pager and the control room, before W1-9 is dispatched.
 2. **The orchestrator has no operator pause.** Its feed sets `controls` to false until a human-authored issue adds one; the coordinator's spend pause is a different mechanism.
 3. **W1-8's MCP server stays read-only.** Pause and resume through MCP would need a confirmation step; not in Phase 1.
+
+**From #123 (history records):**
+
+1. **The orchestrator doesn't write these records yet.** Its run state, PR records and spend ledger hold most of the fields, so writing a record at each run's end, each PR's close and each pause needs a human-authored orchestrator issue, with an export route behind `/api/history`. Until then, the orchestrator's feed answers `/api/history` with 404, as the contract allows.
