@@ -267,6 +267,18 @@ type Factory = Origin & {
 // POST /api/runs/<repo>/<issue>/stop, body {}, Content-Type: application/json
 // 202 { runId: string; state: "stopping" | "stopped" }
 
+// GET /api/history?days=<1-366>&source=<name> (ADR-013). Optional: only feeds that keep
+// history serve it; others return 404. Aggregates of the history records (#123), one row
+// per source per day, newest first. day is the host's local date. Interrupted runs
+// (endedBy dispatcher_stop or found_dead) count in runs and costUsd, not in failed.
+type History = {
+  source: string | null; generatedAt: string; days: number;
+  rows: Array<{ source: string; day: string;      // YYYY-MM-DD
+                runs: number; costUsd: number; interrupted: number; failed: number;
+                merged: number; costPerMergedUsd: number | null }>;
+  note?: string;                      // e.g. "no history logs yet"
+};
+
 // POST /api/pause and /api/resume (ADR-013), only when factory.controls says so.
 // Body { source?: string; reason: string }, Content-Type: application/json.
 // source is required on a combined feed and ignored on a single-source feed.
@@ -507,7 +519,7 @@ make -C console check
 
 - **Area:** `area:console`
 - **Expected tier:** 1, because it changes `console/mcp/**` and `console/test/**` (2 without operator task 1; add `console/mcp/**` to that task's tier 1 list)
-- **Run profile:** `standard-medium`, because it wraps W1-1's client and W1-2's view model in four tools
+- **Run profile:** `standard-medium`, because it wraps W1-1's client and W1-2's view model in five tools
 - **Data change:** none
 - **Blocked by:** W1-2, H-5
 
@@ -521,8 +533,9 @@ make -C console check
   - `runs`: runs from the last 24 hours, newest first.
   - `spend`: today against the limit, the forecast and the reset time.
   - `why_idle`: one answer, checked in this order: feed stale (`generatedAt` over 3 minutes old), `pause` with its reason and note, every slot used, else each queued issue with its reasons.
+  - `history`: takes `days` (default 14) and an optional `source`; calls `api/history` and answers with totals and the rows, for questions like "cost per merged PR over the last two weeks". A 404 means the feed keeps no history: say so, don't treat it as an error.
 - [ ] No tool writes. No stop tool in Phase 1.
-- [ ] Tests against W1-1's fixtures: `why_idle` on the operator-paused fixture names the note; on a fixture with `generatedAt` an hour old it says the feed is stale.
+- [ ] Tests against W1-1's fixtures: `why_idle` on the operator-paused fixture names the note; on a fixture with `generatedAt` an hour old it says the feed is stale; `history` on a two-source fixture totals cost and merges, and on a 404 says the feed keeps no history. Add a `History` fixture to W1-1's set.
 - [ ] `console/README.md`: `claude mcp add <name> -- node console/dist-mcp/mcp.js --base <url> [--base <url>]`.
 
 **Acceptance**
