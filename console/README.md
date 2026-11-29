@@ -65,6 +65,14 @@ Do these in the factory account, once. Cloudflare has renamed some of these menu
 
 Not yet checked: whether the token arrives as the header or only as the cookie. Either way works. And the log itself is the agent's raw event stream, one JSON object per line, which is complete but hard to read. #108 adds a readable view.
 
+## Static builds for local hosts
+
+A local host, such as klondike, serves the console as static files next to its snapshot feed (ADR-012). It never builds the console itself: that would run package installs as an admin on a machine where agents run.
+
+- On every merge that changes `console/`, `console-deploy.yml`'s `publish-static` job packs `console/public` as `console-static-<version>-<sha>.tar.gz`, with a `.sha256` beside it, and attaches both to the long-lived prerelease `console-builds`. Older builds stay, so a pinned build keeps working.
+- A host pins one build by file name and SHA-256. It downloads both, runs `sha256sum -c`, and unpacks the tarball where its server serves static files (on klondike, the aggregator's `www`, devbox ADR-013).
+- What it serves: the same frontend as the Worker, reading the host's snapshot feed under the same `/api/*` paths (ADR-012).
+
 ## Contracts with other components
 
 | Component | What the console expects |
