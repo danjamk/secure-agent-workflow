@@ -4,7 +4,7 @@ The operator console (spec 0002): a Cloudflare Worker in the factory account, `s
 
 | Built | Not built yet |
 | --- | --- |
-| The Worker, `/health`, `/api/*` forwarded to the orchestrator, a placeholder page, the deploy (#105) | The Phase 1 screens (the console wave in the plan) |
+| The Worker, `/health`, `/api/*` forwarded to the orchestrator, a placeholder page, the deploy (#105) | The Phase 1 screens (the console wave in the plan). The static build a local host serves is under [Static builds for local hosts](#static-builds-for-local-hosts) |
 
 Today the console's one use is reading a run's log at `/api/runs/<run>/log`. Each run's status comment links to it.
 
