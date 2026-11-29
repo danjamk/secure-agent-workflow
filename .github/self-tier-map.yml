@@ -46,6 +46,17 @@ tiers:
     - "**/*.tf"
     - "**/*.tofu"
     - "**/.terraform.lock.hcl"
+    # The console's build and security settings (console-phase-1.md, operator
+    # task 1): its dependencies, Worker config and the CSP in public/_headers.
+    - console/package.json
+    - console/tsconfig.json
+    - console/wrangler.*
+    - console/public/**
   1:
+    # Console UI code: no credential and no authority (ADR-010), so low risk.
+    # Lets the console wave merge after checks and review (console-phase-1.md).
+    - console/src/**
+    - console/test/**
+    - console/index.html
     - docs/**
     - "**/*.md"
