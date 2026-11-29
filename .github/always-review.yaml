@@ -1,0 +1,27 @@
+# PRs touching `paths` are never merged by the devbox dispatcher. They come to
+# the operator labeled `needs-operator` (diligence-kit ADR-028). Tier 3 paths in
+# .github/self-tier-map.yml always do too, and an agent may not author them.
+#
+# Here that's every tier 2 path as well: the owner approves design decisions,
+# agent instructions and the console's build and security settings. The
+# dispatcher merges tier 1 only.
+#
+# The dispatcher reads this file at the PR's base commit, never from the PR
+# (its `always_review_path` setting, diligence-kit #178).
+
+paths:
+  - CLAUDE.md
+  - docs/adr/**
+  - docs/specs/**
+  - docs/plans/**
+  - infra/**
+  - "**/*.tf"
+  - "**/*.tofu"
+  - "**/.terraform.lock.hcl"
+  - console/package.json
+  - console/tsconfig.json
+  - console/wrangler.*
+  - console/public/**
+  - console/deploy.sh
+
+release_review: []
