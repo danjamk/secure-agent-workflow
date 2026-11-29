@@ -1,0 +1,73 @@
+# Acceptance check for PRs the devbox dispatcher opens (#127; diligence-kit
+# ADR-028). The extractor and runner are copied from diligence-kit
+# tools/acceptance into .github/acceptance. Make `acceptance` a required check
+# on `main` once this merges.
+#
+# It runs the acceptance commands of the issue the PR closes. The commands come
+# from the issue, never the PR, and the extractor and runner come from the PR's
+# base commit, so a PR can't change what judges it. The PR's code runs only in
+# the last step, with no secrets and no token in its environment.
+#
+# Editing the PR body re-runs the check. Editing the issue doesn't: re-run the
+# check by hand after changing an issue's acceptance section.
+
+name: acceptance
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+
+permissions: {}
+
+concurrency:
+  group: acceptance-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  acceptance:
+    name: acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - name: Check out the base commit (extractor and runner)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+
+      - name: Read the acceptance commands from the linked issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          python3 base/.github/acceptance/extract.py \
+            --repo "$REPO" --pr "$PR_NUMBER" --output "$RUNNER_TEMP/acceptance.sh"
+          cat "$RUNNER_TEMP/acceptance.sh"
+
+      - name: Check out the PR
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: repo
+          persist-credentials: false
+
+
+      # Node 24 for the same reason as the gate: it enables pnpm with corepack,
+      # which Node 25 and later don't bundle.
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+
+      - name: Enable pnpm
+        run: corepack enable
+
+
+
+      - name: Run each acceptance command
+        run: python3 base/.github/acceptance/run.py "$RUNNER_TEMP/acceptance.sh" --cwd repo
