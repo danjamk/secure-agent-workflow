@@ -62,3 +62,43 @@ jobs:
 
       - name: Deploy
         run: bash console/deploy.sh
+
+  # H-6 (console-phase-1.md, ADR-012): a local host serves the console as static
+  # files next to its snapshot feed. It installs a pinned build checked against
+  # its SHA-256 and never builds it itself. Older assets stay, so a pin keeps
+  # working. No secrets: this job doesn't wait on the factory environment.
+  publish-static:
+    name: publish-static
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: console-static
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Pack the static build
+        id: pack
+        run: |
+          version="$(node -p "require('./package.json').version")-$(git rev-parse --short HEAD)"
+          name="console-static-${version}.tar.gz"
+          tar -C console/public --sort=name --owner=0 --group=0 --numeric-owner -czf "$name" .
+          sha256sum "$name" > "$name.sha256"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Attach it to the console-builds prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ steps.pack.outputs.name }}
+        run: |
+          if ! gh release view console-builds --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create console-builds --repo "$GITHUB_REPOSITORY" --prerelease \
+              --target "$GITHUB_SHA" --title "Console builds" \
+              --notes "Static console builds for local hosts (ADR-012). Pin one by file name and SHA-256."
+          fi
+          gh release upload console-builds "$NAME" "$NAME.sha256" --repo "$GITHUB_REPOSITORY"
