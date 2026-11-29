@@ -1,0 +1,414 @@
+/**
+ * The console's typed data client (W1-1). Types and fetch functions for the route
+ * contract in docs/plans/console-phase-1.md: the three read routes and Stop.
+ *
+ * Two feeds serve these routes (ADR-012): the orchestrator, and a local host's
+ * snapshot feed of static files. So:
+ *
+ * - Every URL is relative to the page (`api/waiting`, never `/api/waiting`), so
+ *   one build works at `/` and under a source's path such as `/<source>/`.
+ * - The body is parsed as JSON whatever its Content-Type says: the snapshot feed
+ *   is served as text/plain. The shape is what's checked, never the header.
+ * - A response that doesn't match the contract throws an ApiError. The client
+ *   never returns partial data.
+ */
+
+// ---- The route contract ----------------------------------------------------
+
+export type Operator = { email: string; login: string };
+/** On every response (ADR-013): which source and host it describes. */
+export type Origin = { source: string | null; host: string | null };
+
+export type WaitingKind = "blocked" | "approval" | "failed";
+
+export type WaitingItem = {
+  source?: string; // combined feed only (ADR-013)
+  kind: WaitingKind;
+  repo: string;
+  since: string;
+  issue: { number: number; title: string; url: string; area: string | null };
+  question: string | null; // blocked: the handoff note's Question line, as plain text
+  replyUrl: string | null; // blocked: the handoff note comment
+  pr: {
+    number: number;
+    title: string;
+    url: string;
+    tierLine: string | null;
+    tierFiles: string[];
+    checksPassed: number;
+    checksTotal: number;
+  } | null;
+  failedCheck: { name: string; url: string } | null; // failed
+  profile: string | null; // failed
+  runs: number | null; // failed
+  costUsd: number | null; // failed
+};
+
+/** GET api/waiting */
+export type Waiting = Origin & { generatedAt: string; operator: Operator; items: WaitingItem[] };
+
+export type RunState = "queued" | "waiting" | "running" | "blocked" | "in review" | "merged" | "failed" | "stopped";
+export type StopStepName = "requested" | "token_revoked" | "sandbox_torn_down";
+
+export type Run = {
+  source?: string; // combined feed only (ADR-013)
+  id: string;
+  repo: string;
+  issue: {
+    number: number;
+    title: string;
+    url: string;
+    area: string | null;
+    milestone: string | null;
+    expectedTier: 1 | 2 | 3 | null;
+    holdsLock: boolean | null;
+    blocks: number[];
+  };
+  state: RunState;
+  startedAt: string;
+  endedAt: string | null;
+  profile: string;
+  model: string;
+  escalated: boolean;
+  costUsd: number | null;
+  budgetUsedPct: number | null;
+  prUrl: string | null;
+  logUrl: string | null;
+  stoppedBy: string | null;
+  stoppedAt: string | null;
+  stopSteps: Array<{ step: StopStepName; at: string }>;
+};
+
+/** GET api/runs?since=<time> */
+export type Runs = Origin & { generatedAt: string; operator: Operator; runs: Run[] };
+
+export type Pause = {
+  reason: "spend" | "operator" | "usage_limit";
+  since: string;
+  until: string | null; // null: until someone resumes it
+  note: string | null; // operator: the reason they gave
+  by: string | null; // operator: who paused (ADR-013)
+} | null;
+
+export type WaitReasonKind = "blocker" | "area_lock" | "slot" | "spend" | "paused" | "other";
+
+export type Controls = { pause: boolean; resume: boolean };
+
+export type SourceSummary = {
+  source: string;
+  host: string | null;
+  generatedAt: string;
+  stale: boolean; // generatedAt more than 3 minutes old
+  pause: Pause;
+  spend: { todayUsd: number; limitUsd: number; paused: boolean; resetsAt: string };
+  slots: { used: number; cap: number };
+  queued: number;
+  controls: Controls;
+};
+
+/** GET api/factory */
+export type Factory = Origin & {
+  generatedAt: string;
+  operator: Operator;
+  spend: {
+    todayUsd: number;
+    limitUsd: number;
+    paused: boolean;
+    resetsAt: string;
+    hourly: Array<{ hour: string; usd: number }> | null;
+  };
+  slots: { used: number; cap: number };
+  queued: number;
+  queuedBehindSpend: number;
+  milestones: Array<{ repo: string; title: string }>;
+  mergedToday: number;
+  /** Why nothing new starts, or null while dispatching (ADR-012). */
+  pause: Pause;
+  /** Each issue waiting to start, with every reason (spec 0002, Waiting reasons). */
+  queue: Array<{
+    repo: string;
+    issue: { number: number; title: string; url: string };
+    reasons: Array<{ kind: WaitReasonKind; detail: string }>;
+  }>;
+  /** False on the snapshot feed: the frontend hides Stop. */
+  stopAvailable: boolean;
+  /** Whether api/pause and api/resume exist on this feed (ADR-013). */
+  controls: Controls;
+  /** Combined feed only, else null: one summary per source, never summed. */
+  sources: SourceSummary[] | null;
+};
+
+/** POST api/runs/<repo>/<issue>/stop answers 202 with this. */
+export type StopAccepted = { runId: string; state: "stopping" | "stopped" };
+
+// ---- Errors ----------------------------------------------------------------
+
+/**
+ * Why a call failed:
+ * - `network`: the request never got an answer.
+ * - `status`: an answer that wasn't the expected status.
+ * - `json`: the body isn't JSON.
+ * - `shape`: JSON that doesn't match the contract. `path` names the field.
+ */
+export type ApiErrorKind = "network" | "status" | "json" | "shape";
+
+export class ApiError extends Error {
+  override readonly name = "ApiError";
+  constructor(
+    readonly kind: ApiErrorKind,
+    readonly url: string,
+    message: string,
+    readonly status: number | null = null,
+    readonly path: string | null = null,
+  ) {
+    super(`${url}: ${message}`);
+  }
+}
+
+// ---- Shape checks ----------------------------------------------------------
+
+/** Checks a value and returns a fresh copy holding only the contract's fields. */
+type Check<T> = (value: unknown, path: string) => T;
+
+class ShapeError extends Error {
+  constructor(readonly path: string, readonly expected: string) {
+    super(`${path || "body"}: expected ${expected}`);
+  }
+}
+
+const fail = (path: string, expected: string): never => {
+  throw new ShapeError(path, expected);
+};
+
+const str: Check<string> = (v, p) => (typeof v === "string" ? v : fail(p, "a string"));
+const num: Check<number> = (v, p) => (typeof v === "number" && Number.isFinite(v) ? v : fail(p, "a number"));
+const int: Check<number> = (v, p) => (Number.isInteger(v) ? (v as number) : fail(p, "an integer"));
+const bool: Check<boolean> = (v, p) => (typeof v === "boolean" ? v : fail(p, "true or false"));
+/** ISO 8601 UTC, as the contract's times are. */
+const time: Check<string> = (v, p) =>
+  typeof v === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?Z$/.test(v) && !Number.isNaN(Date.parse(v))
+    ? v
+    : fail(p, "an ISO 8601 UTC time");
+
+function oneOf<const T extends readonly (string | number)[]>(...values: T): Check<T[number]> {
+  return (v, p) => (values.includes(v as T[number]) ? (v as T[number]) : fail(p, `one of ${values.join(", ")}`));
+}
+
+function nullable<T>(check: Check<T>): Check<T | null> {
+  return (v, p) => (v === null ? null : check(v, p));
+}
+
+/** A field that's absent on some feeds, such as `source` on a single-source feed. */
+function optional<T>(check: Check<T>): Check<T | undefined> {
+  return (v, p) => (v === undefined ? undefined : check(v, p));
+}
+
+function list<T>(check: Check<T>): Check<T[]> {
+  return (v, p) => (Array.isArray(v) ? v.map((item, i) => check(item, `${p}[${i}]`)) : fail(p, "an array"));
+}
+
+function record<T extends Record<string, unknown>>(fields: { [K in keyof T]-?: Check<T[K]> }): Check<T> {
+  return (v, p) => {
+    if (typeof v !== "object" || v === null || Array.isArray(v)) return fail(p, "an object");
+    const input = v as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(fields) as Array<keyof T & string>) {
+      const field = fields[key](input[key], p ? `${p}.${key}` : key);
+      if (field !== undefined) out[key] = field;
+    }
+    return out as T;
+  };
+}
+
+const operator = record<Operator>({ email: str, login: str });
+const origin = { source: nullable(str), host: nullable(str) };
+const issueLink = record<Factory["queue"][number]["issue"]>({ number: int, title: str, url: str });
+const slots = record<Factory["slots"]>({ used: int, cap: int });
+const controls = record<Controls>({ pause: bool, resume: bool });
+
+const waitingItem = record<WaitingItem>({
+  source: optional(str),
+  kind: oneOf("blocked", "approval", "failed"),
+  repo: str,
+  since: time,
+  issue: record<WaitingItem["issue"]>({ number: int, title: str, url: str, area: nullable(str) }),
+  question: nullable(str),
+  replyUrl: nullable(str),
+  pr: nullable(
+    record<NonNullable<WaitingItem["pr"]>>({
+      number: int,
+      title: str,
+      url: str,
+      tierLine: nullable(str),
+      tierFiles: list(str),
+      checksPassed: int,
+      checksTotal: int,
+    }),
+  ),
+  failedCheck: nullable(record<NonNullable<WaitingItem["failedCheck"]>>({ name: str, url: str })),
+  profile: nullable(str),
+  runs: nullable(int),
+  costUsd: nullable(num),
+});
+
+export const checkWaiting = record<Waiting>({
+  ...origin,
+  generatedAt: time,
+  operator,
+  items: list(waitingItem),
+});
+
+const run = record<Run>({
+  source: optional(str),
+  id: str,
+  repo: str,
+  issue: record<Run["issue"]>({
+    number: int,
+    title: str,
+    url: str,
+    area: nullable(str),
+    milestone: nullable(str),
+    expectedTier: nullable(oneOf(1, 2, 3)),
+    holdsLock: nullable(bool),
+    blocks: list(int),
+  }),
+  state: oneOf("queued", "waiting", "running", "blocked", "in review", "merged", "failed", "stopped"),
+  startedAt: time,
+  endedAt: nullable(time),
+  profile: str,
+  model: str,
+  escalated: bool,
+  costUsd: nullable(num),
+  budgetUsedPct: nullable(num),
+  prUrl: nullable(str),
+  logUrl: nullable(str),
+  stoppedBy: nullable(str),
+  stoppedAt: nullable(time),
+  stopSteps: list(
+    record<Run["stopSteps"][number]>({ step: oneOf("requested", "token_revoked", "sandbox_torn_down"), at: time }),
+  ),
+});
+
+export const checkRuns = record<Runs>({ ...origin, generatedAt: time, operator, runs: list(run) });
+
+const pause: Check<Pause> = nullable(
+  record<NonNullable<Pause>>({
+    reason: oneOf("spend", "operator", "usage_limit"),
+    since: time,
+    until: nullable(time),
+    note: nullable(str),
+    by: nullable(str),
+  }),
+);
+
+const daySpend = { todayUsd: num, limitUsd: num, paused: bool, resetsAt: time };
+
+export const checkFactory = record<Factory>({
+  ...origin,
+  generatedAt: time,
+  operator,
+  spend: record<Factory["spend"]>({
+    ...daySpend,
+    hourly: nullable(list(record<{ hour: string; usd: number }>({ hour: time, usd: num }))),
+  }),
+  slots,
+  queued: int,
+  queuedBehindSpend: int,
+  milestones: list(record<Factory["milestones"][number]>({ repo: str, title: str })),
+  mergedToday: int,
+  pause,
+  queue: list(
+    record<Factory["queue"][number]>({
+      repo: str,
+      issue: issueLink,
+      reasons: list(
+        record<Factory["queue"][number]["reasons"][number]>({
+          kind: oneOf("blocker", "area_lock", "slot", "spend", "paused", "other"),
+          detail: str,
+        }),
+      ),
+    }),
+  ),
+  stopAvailable: bool,
+  controls,
+  sources: nullable(
+    list(
+      record<SourceSummary>({
+        source: str,
+        host: nullable(str),
+        generatedAt: time,
+        stale: bool,
+        pause,
+        spend: record<SourceSummary["spend"]>(daySpend),
+        slots,
+        queued: int,
+        controls,
+      }),
+    ),
+  ),
+});
+
+export const checkStopAccepted = record<StopAccepted>({ runId: str, state: oneOf("stopping", "stopped") });
+
+// ---- Fetching --------------------------------------------------------------
+
+/** The browser's fetch by default; tests pass their own. */
+export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
+
+const defaultFetch: Fetch = (input, init) => fetch(input, init);
+
+async function call<T>(fetchFn: Fetch, url: string, check: Check<T>, expected: number, init?: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetchFn(url, init);
+  } catch (error) {
+    throw new ApiError("network", url, error instanceof Error ? error.message : String(error));
+  }
+  if (response.status !== expected) {
+    throw new ApiError("status", url, `expected ${expected}, got ${response.status}`, response.status);
+  }
+  let body: unknown;
+  try {
+    // Not response.json(): it would work too, but this says plainly that the
+    // Content-Type header plays no part.
+    body = JSON.parse(await response.text());
+  } catch {
+    throw new ApiError("json", url, "the body isn't JSON", response.status);
+  }
+  try {
+    return check(body, "");
+  } catch (error) {
+    if (error instanceof ShapeError) throw new ApiError("shape", url, error.message, response.status, error.path);
+    throw error;
+  }
+}
+
+/** Relative to the page: never a leading slash (ADR-012). */
+export const routes = {
+  waiting: "api/waiting",
+  runs: (since?: string) => (since === undefined ? "api/runs" : `api/runs?since=${encodeURIComponent(since)}`),
+  factory: "api/factory",
+  stop: (repo: string, issue: number) => `api/runs/${encodeURIComponent(repo)}/${issue}/stop`,
+} as const;
+
+export function getWaiting(fetchFn: Fetch = defaultFetch): Promise<Waiting> {
+  return call(fetchFn, routes.waiting, checkWaiting, 200);
+}
+
+/** The snapshot feed ignores `since` and returns the last 24 hours. */
+export function getRuns(since?: string, fetchFn: Fetch = defaultFetch): Promise<Runs> {
+  return call(fetchFn, routes.runs(since), checkRuns, 200);
+}
+
+export function getFactory(fetchFn: Fetch = defaultFetch): Promise<Factory> {
+  return call(fetchFn, routes.factory, checkFactory, 200);
+}
+
+/** Only when `factory.stopAvailable` is true: the snapshot feed has no stop route. */
+export function stopRun(repo: string, issue: number, fetchFn: Fetch = defaultFetch): Promise<StopAccepted> {
+  return call(fetchFn, routes.stop(repo, issue), checkStopAccepted, 202, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  });
+}
