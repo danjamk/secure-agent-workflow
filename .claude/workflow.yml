@@ -1,0 +1,11 @@
+# How this project is worked. Read by claude-shared skills.
+# Guide: claude-shared docs/guides/workflow-modes.md
+schema: 1
+mode: factory
+standard: unversioned
+workspace: factory
+
+factory:
+  runtime: devbox-dispatcher
+  digest: 135
+  claim-label: run:interactive
