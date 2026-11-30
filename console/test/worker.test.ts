@@ -58,10 +58,18 @@ describe("the console Worker", () => {
     expect(await forwarded[0]?.text()).toBe("{}");
   });
 
-  it("serves /health itself, and anything else from the static files", async () => {
+  it("serves the build id at /health", async () => {
     const { forwarded, call } = setup();
-    expect(await (await call("/health")).text()).toBe("1.2.3+abc");
-    expect(await (await call("/")).text()).toBe("asset");
+    const response = await call("/health");
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe("1.2.3+abc");
+    expect(forwarded).toHaveLength(0);
+  });
+
+  it("answers 404 to anything else that reaches it, since static files are served without it", async () => {
+    const { forwarded, call } = setup();
+    for (const path of ["/", "/app.js", "/healthz", "/api"]) expect((await call(path)).status).toBe(404);
+    expect((await call("/health", { method: "POST" })).status).toBe(404);
     expect(forwarded).toHaveLength(0);
   });
 });

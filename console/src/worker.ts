@@ -1,12 +1,14 @@
 /**
  * The console's Worker (#105). It serves /health, and forwards /api/* to the
- * orchestrator over the service binding. It has no authority of its own: the
+ * orchestrator over the service binding. Static files are served without it, so
+ * anything else that reaches it is a 404. It has no authority of its own: the
  * orchestrator checks the operator's Access token on every request (ADR-010).
  */
 
 export interface Env {
   ORCHESTRATOR: Fetcher;
   ASSETS: Fetcher;
+  /** `<version>+<shortsha>`, set by deploy.sh (the plan's VERSION). */
   BUILD_ID: string;
 }
 
@@ -44,6 +46,6 @@ export default {
     const { pathname } = new URL(request.url);
     if (pathname === "/health" && request.method === "GET") return new Response(env.BUILD_ID);
     if (pathname.startsWith("/api/")) return forward(request, env);
-    return env.ASSETS.fetch(request);
+    return new Response("Not found", { status: 404 });
   },
 } satisfies ExportedHandler<Env>;

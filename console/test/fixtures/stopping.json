@@ -1,0 +1,414 @@
+{
+  "waiting": {
+    "source": null,
+    "host": null,
+    "generatedAt": "2026-11-24T14:21:05Z",
+    "operator": {
+      "email": "operator@example.com",
+      "login": "danjamk"
+    },
+    "items": [
+      {
+        "kind": "blocked",
+        "repo": "reference-build",
+        "since": "2026-11-24T14:16:00Z",
+        "issue": {
+          "number": 48,
+          "title": "Preview deploy smoke test",
+          "url": "https://github.com/danjamk/reference-build/issues/48",
+          "area": "area:deploy"
+        },
+        "question": "The smoke test needs a health endpoint path. Use /health or /api/health?",
+        "replyUrl": "https://github.com/danjamk/reference-build/issues/48#issuecomment-1001",
+        "pr": null,
+        "failedCheck": null,
+        "profile": null,
+        "runs": null,
+        "costUsd": null
+      },
+      {
+        "kind": "approval",
+        "repo": "secure-agent-workflow",
+        "since": "2026-11-24T14:08:00Z",
+        "issue": {
+          "number": 47,
+          "title": "Add zod for request validation",
+          "url": "https://github.com/danjamk/secure-agent-workflow/issues/47",
+          "area": "area:orchestrator"
+        },
+        "question": null,
+        "replyUrl": null,
+        "pr": {
+          "number": 55,
+          "title": "feat: validate requests with zod",
+          "url": "https://github.com/danjamk/secure-agent-workflow/pull/55",
+          "tierLine": "2, because it adds a dependency",
+          "tierFiles": [
+            "package.json",
+            "pnpm-lock.yaml"
+          ],
+          "checksPassed": 9,
+          "checksTotal": 9
+        },
+        "failedCheck": null,
+        "profile": null,
+        "runs": null,
+        "costUsd": null
+      },
+      {
+        "kind": "failed",
+        "repo": "agent-testbed",
+        "since": "2026-11-24T13:49:00Z",
+        "issue": {
+          "number": 46,
+          "title": "Theme toggle on settings",
+          "url": "https://github.com/danjamk/agent-testbed/issues/46",
+          "area": "area:frontend"
+        },
+        "question": null,
+        "replyUrl": null,
+        "pr": {
+          "number": 54,
+          "title": "feat: add a theme toggle to settings",
+          "url": "https://github.com/danjamk/agent-testbed/pull/54",
+          "tierLine": "1, because it changes src/settings/** only",
+          "tierFiles": [],
+          "checksPassed": 8,
+          "checksTotal": 9
+        },
+        "failedCheck": {
+          "name": "lint",
+          "url": "https://github.com/danjamk/agent-testbed/pull/54/checks"
+        },
+        "profile": "frontier-medium",
+        "runs": 2,
+        "costUsd": 9.06
+      }
+    ]
+  },
+  "runs": {
+    "source": null,
+    "host": null,
+    "generatedAt": "2026-11-24T14:21:05Z",
+    "operator": {
+      "email": "operator@example.com",
+      "login": "danjamk"
+    },
+    "runs": [
+      {
+        "id": "secure-agent-workflow-50-1414",
+        "repo": "secure-agent-workflow",
+        "issue": {
+          "number": 50,
+          "title": "Settings page copy",
+          "url": "https://github.com/danjamk/secure-agent-workflow/issues/50",
+          "area": "area:console",
+          "milestone": "Workflow loop, wave 1",
+          "expectedTier": 1,
+          "holdsLock": false,
+          "blocks": []
+        },
+        "state": "running",
+        "startedAt": "2026-11-24T14:14:00Z",
+        "endedAt": null,
+        "profile": "frontier-medium",
+        "model": "opus-4.1",
+        "escalated": true,
+        "costUsd": 5.92,
+        "budgetUsedPct": 34,
+        "prUrl": "https://github.com/danjamk/secure-agent-workflow/pull/57",
+        "logUrl": "api/runs/secure-agent-workflow-50-1414/log",
+        "stoppedBy": null,
+        "stoppedAt": null,
+        "stopSteps": []
+      },
+      {
+        "id": "secure-agent-workflow-42-1402",
+        "repo": "secure-agent-workflow",
+        "issue": {
+          "number": 42,
+          "title": "Snapshot the run profile at dispatch",
+          "url": "https://github.com/danjamk/secure-agent-workflow/issues/42",
+          "area": "area:orchestrator",
+          "milestone": "Workflow loop, wave 1",
+          "expectedTier": 2,
+          "holdsLock": true,
+          "blocks": [
+            43,
+            44
+          ]
+        },
+        "state": "running",
+        "startedAt": "2026-11-24T14:02:00Z",
+        "endedAt": null,
+        "profile": "standard-medium",
+        "model": "sonnet-4.5",
+        "escalated": false,
+        "costUsd": 7.18,
+        "budgetUsedPct": 61,
+        "prUrl": "https://github.com/danjamk/secure-agent-workflow/pull/56",
+        "logUrl": "api/runs/secure-agent-workflow-42-1402/log",
+        "stoppedBy": "danjamk",
+        "stoppedAt": "2026-11-24T14:21:00Z",
+        "stopSteps": [
+          {
+            "step": "requested",
+            "at": "2026-11-24T14:21:00Z"
+          },
+          {
+            "step": "token_revoked",
+            "at": "2026-11-24T14:21:02Z"
+          }
+        ]
+      },
+      {
+        "id": "reference-build-48-1402",
+        "repo": "reference-build",
+        "issue": {
+          "number": 48,
+          "title": "Preview deploy smoke test",
+          "url": "https://github.com/danjamk/reference-build/issues/48",
+          "area": "area:deploy",
+          "milestone": null,
+          "expectedTier": 1,
+          "holdsLock": false,
+          "blocks": []
+        },
+        "state": "blocked",
+        "startedAt": "2026-11-24T14:02:00Z",
+        "endedAt": "2026-11-24T14:16:00Z",
+        "profile": "small-medium",
+        "model": "haiku-4.5",
+        "escalated": false,
+        "costUsd": 2.37,
+        "budgetUsedPct": null,
+        "prUrl": null,
+        "logUrl": "api/runs/reference-build-48-1402/log",
+        "stoppedBy": null,
+        "stoppedAt": null,
+        "stopSteps": []
+      },
+      {
+        "id": "agent-testbed-46-1308",
+        "repo": "agent-testbed",
+        "issue": {
+          "number": 46,
+          "title": "Theme toggle on settings",
+          "url": "https://github.com/danjamk/agent-testbed/issues/46",
+          "area": "area:frontend",
+          "milestone": null,
+          "expectedTier": 1,
+          "holdsLock": false,
+          "blocks": []
+        },
+        "state": "failed",
+        "startedAt": "2026-11-24T13:08:00Z",
+        "endedAt": "2026-11-24T13:49:00Z",
+        "profile": "frontier-medium",
+        "model": "opus-4.1",
+        "escalated": true,
+        "costUsd": 9.06,
+        "budgetUsedPct": null,
+        "prUrl": "https://github.com/danjamk/agent-testbed/pull/54",
+        "logUrl": "api/runs/agent-testbed-46-1308/log",
+        "stoppedBy": null,
+        "stoppedAt": null,
+        "stopSteps": []
+      },
+      {
+        "id": "secure-agent-workflow-47-1346",
+        "repo": "secure-agent-workflow",
+        "issue": {
+          "number": 47,
+          "title": "Add zod for request validation",
+          "url": "https://github.com/danjamk/secure-agent-workflow/issues/47",
+          "area": "area:orchestrator",
+          "milestone": "Workflow loop, wave 1",
+          "expectedTier": 2,
+          "holdsLock": false,
+          "blocks": []
+        },
+        "state": "in review",
+        "startedAt": "2026-11-24T13:46:00Z",
+        "endedAt": "2026-11-24T14:08:00Z",
+        "profile": "standard-medium",
+        "model": "sonnet-4.5",
+        "escalated": false,
+        "costUsd": 6.71,
+        "budgetUsedPct": null,
+        "prUrl": "https://github.com/danjamk/secure-agent-workflow/pull/55",
+        "logUrl": "api/runs/secure-agent-workflow-47-1346/log",
+        "stoppedBy": null,
+        "stoppedAt": null,
+        "stopSteps": []
+      },
+      {
+        "id": "secure-agent-workflow-41-1120",
+        "repo": "secure-agent-workflow",
+        "issue": {
+          "number": 41,
+          "title": "Create the run profile labels in bootstrap",
+          "url": "https://github.com/danjamk/secure-agent-workflow/issues/41",
+          "area": "area:bootstrap",
+          "milestone": "Workflow loop, wave 1",
+          "expectedTier": 3,
+          "holdsLock": false,
+          "blocks": []
+        },
+        "state": "merged",
+        "startedAt": "2026-11-24T11:20:00Z",
+        "endedAt": "2026-11-24T11:31:00Z",
+        "profile": "small-medium",
+        "model": "haiku-4.5",
+        "escalated": false,
+        "costUsd": 4.84,
+        "budgetUsedPct": null,
+        "prUrl": "https://github.com/danjamk/secure-agent-workflow/pull/53",
+        "logUrl": "api/runs/secure-agent-workflow-41-1120/log",
+        "stoppedBy": null,
+        "stoppedAt": null,
+        "stopSteps": []
+      },
+      {
+        "id": "secure-agent-workflow-40-0905",
+        "repo": "secure-agent-workflow",
+        "issue": {
+          "number": 40,
+          "title": "Record the run profile on each run",
+          "url": "https://github.com/danjamk/secure-agent-workflow/issues/40",
+          "area": "area:orchestrator",
+          "milestone": "Workflow loop, wave 1",
+          "expectedTier": 2,
+          "holdsLock": false,
+          "blocks": [
+            42
+          ]
+        },
+        "state": "merged",
+        "startedAt": "2026-11-24T09:05:00Z",
+        "endedAt": "2026-11-24T09:39:00Z",
+        "profile": "standard-medium",
+        "model": "sonnet-4.5",
+        "escalated": false,
+        "costUsd": 5.12,
+        "budgetUsedPct": null,
+        "prUrl": "https://github.com/danjamk/secure-agent-workflow/pull/52",
+        "logUrl": "api/runs/secure-agent-workflow-40-0905/log",
+        "stoppedBy": null,
+        "stoppedAt": null,
+        "stopSteps": []
+      }
+    ]
+  },
+  "factory": {
+    "source": null,
+    "host": null,
+    "generatedAt": "2026-11-24T14:21:05Z",
+    "operator": {
+      "email": "operator@example.com",
+      "login": "danjamk"
+    },
+    "spend": {
+      "todayUsd": 41.2,
+      "limitUsd": 75,
+      "paused": false,
+      "resetsAt": "2026-11-25T00:00:00Z",
+      "hourly": [
+        {
+          "hour": "2026-11-24T06:00:00Z",
+          "usd": 2.27
+        },
+        {
+          "hour": "2026-11-24T07:00:00Z",
+          "usd": 3.0
+        },
+        {
+          "hour": "2026-11-24T08:00:00Z",
+          "usd": 4.1
+        },
+        {
+          "hour": "2026-11-24T09:00:00Z",
+          "usd": 5.2
+        },
+        {
+          "hour": "2026-11-24T10:00:00Z",
+          "usd": 6.0
+        },
+        {
+          "hour": "2026-11-24T11:00:00Z",
+          "usd": 5.8
+        },
+        {
+          "hour": "2026-11-24T12:00:00Z",
+          "usd": 6.3
+        },
+        {
+          "hour": "2026-11-24T13:00:00Z",
+          "usd": 6.4
+        },
+        {
+          "hour": "2026-11-24T14:00:00Z",
+          "usd": 2.13
+        }
+      ]
+    },
+    "slots": {
+      "used": 2,
+      "cap": 3
+    },
+    "queued": 2,
+    "queuedBehindSpend": 0,
+    "milestones": [
+      {
+        "repo": "secure-agent-workflow",
+        "title": "Workflow loop, wave 1"
+      }
+    ],
+    "mergedToday": 2,
+    "pause": null,
+    "queue": [
+      {
+        "repo": "secure-agent-workflow",
+        "issue": {
+          "number": 43,
+          "title": "Gate dispatch on the run profile",
+          "url": "https://github.com/danjamk/secure-agent-workflow/issues/43"
+        },
+        "reasons": [
+          {
+            "kind": "blocker",
+            "detail": "#42 not merged"
+          }
+        ]
+      },
+      {
+        "repo": "secure-agent-workflow",
+        "issue": {
+          "number": 44,
+          "title": "Show the run profile in the status comment",
+          "url": "https://github.com/danjamk/secure-agent-workflow/issues/44"
+        },
+        "reasons": [
+          {
+            "kind": "blocker",
+            "detail": "#43 not merged"
+          },
+          {
+            "kind": "area_lock",
+            "detail": "area:orchestrator held by #42"
+          }
+        ]
+      }
+    ],
+    "stopAvailable": true,
+    "controls": {
+      "pause": false,
+      "resume": false
+    },
+    "sources": null
+  },
+  "stop": {
+    "runId": "secure-agent-workflow-42-1402",
+    "state": "stopping"
+  }
+}

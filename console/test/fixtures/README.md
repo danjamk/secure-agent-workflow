@@ -1,0 +1,16 @@
+# Route contract fixtures
+
+What every console issue tests against (W1-1, `docs/plans/console-phase-1.md`). Each file is one state, holding what each route answers in it: `waiting`, `runs` and `factory`, plus `stop` (the stop route's 202 body) where a stop is under way. They follow the route contract exactly, and `test/api.test.ts` checks each one parses whole.
+
+All times are on 2026-11-24, UTC. In every file, the runs' costs sum to `spend.todayUsd`.
+
+| File | State |
+| --- | --- |
+| `working.json` | Spec 0002's example data at 14:20: waiting #48 blocked, #47 approval, #46 failed; seven runs (#40 and #41 merged, #42 and #50 running with #50 escalated, #46 failed, #47 in review, #48 blocked); $41.20 of $75, $6.40 in the 13:00 hour; slots 2 of 3; #43 and #44 queued with their reasons |
+| `healthy.json` | Nothing waiting on the operator; #42 and #48 running, the rest merged |
+| `paused-spend.json` | 19:40: $75 of $75 spent, the queue paused for spend until the reset, `queuedBehindSpend` 2 |
+| `paused-operator.json` | A local host's snapshot feed (ADR-012): `source` and `host` set, `stopAvailable: false`, paused by the operator with a note, three queued issues with their reasons |
+| `stopping.json` | The operator held Stop on #42: requested and token revoked, the sandbox not yet torn down |
+| `stopped.json` | #42 stopped, every stop step done, its slot free |
+
+Names in them are illustrative. `reference-build` stands for the reference build's repo, and `factory` on `devbox` for a local host's source.
