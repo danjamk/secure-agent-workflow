@@ -1,0 +1,712 @@
+/// <reference lib="dom" />
+/**
+ * The console's app shell (W1-5): fetch the three read routes every 15
+ * seconds, build W1-2's view model, and render the control room at 1440px, or
+ * the pager below 760px wide (W1-6 builds the pager; until then it's a plain
+ * stack of the same sections).
+ *
+ * The shell holds the last good snapshot and never blanks it. When the feed is
+ * lost (30 s without a successful fetch, or data over 3 minutes old) it keeps
+ * showing that snapshot, struck through and desaturated, with "running?" for
+ * runs it can no longer vouch for.
+ *
+ * Every URL is relative to the page and nothing here depends on Cloudflare, so
+ * the same build reads the orchestrator or a host's snapshot feed (ADR-012).
+ * Run data reaches the page only through `el()`. Nothing approves or merges:
+ * every action except Stop is a link out to GitHub.
+ */
+import { getFactory, getRuns, getWaiting, type Factory, type Fetch, type Run, type Runs, type Waiting } from "./api";
+import {
+  alarmCard,
+  bulletBar,
+  feedStatus,
+  issueToken,
+  issueTokenWithHover,
+  logView,
+  runHover,
+  statusGlyph,
+  stopControl,
+  stopSequence,
+  textLink,
+  usd,
+  type BulletZone,
+  type WaitReason,
+} from "./components";
+import { append, el, svg, type Child } from "./dom";
+import { limitUsd, spendGauge, spendStrip } from "./gauge";
+import {
+  costView,
+  dayStart,
+  duration,
+  feedState,
+  runsView,
+  spendView,
+  utcClock,
+  waitingView,
+  type FeedState,
+} from "./view";
+
+const SECOND = 1_000;
+const MINUTE = 60 * SECOND;
+
+/** How often the shell fetches the three read routes. */
+export const REFRESH_MS = 15 * SECOND;
+/** How often the shell checks the feed state and ticks the "FEED LOST" clock. */
+export const TICK_MS = SECOND;
+/** Below this width the console renders the pager (spec 0002, Two products). */
+export const PAGER_QUERY = "(max-width: 759.98px)";
+/** The runs table shows this many rows; the rest link out as "N more today". */
+export const RUN_ROWS = 10;
+/**
+ * Where "All runs" and "N more today" go: the operator's pull requests on
+ * GitHub, newest first. The route contract has no URL for run history yet.
+ */
+export const RUNS_URL = "https://github.com/pulls?q=is%3Apr+involves%3A%40me+sort%3Acreated-desc";
+
+export type Snapshot = { waiting: Waiting; runs: Runs; factory: Factory };
+
+export type Layout = "desktop" | "pager";
+
+// ---- Styling ---------------------------------------------------------------
+
+/** Sets CSS properties through the CSSOM, which the CSP allows (it blocks `style` attributes). */
+function css<T extends HTMLElement | SVGElement>(node: T, props: Record<string, string>): T {
+  for (const [name, value] of Object.entries(props)) node.style.setProperty(name, value);
+  return node;
+}
+
+const MONO = { "font-family": "var(--font-mono)", "font-size": "12px" };
+
+/** A value that may be stale while the feed is lost: struck through, as `oc-lamp--stale`. */
+function stale<T extends HTMLElement>(node: T, lost: boolean): T {
+  if (lost) {
+    node.classList.add("oc-stale");
+    css(node, { "text-decoration": "line-through", "text-decoration-color": "var(--stopped)", color: "var(--text-3)" });
+  }
+  return node;
+}
+
+function degraded<T extends HTMLElement>(node: T, lost: boolean): T {
+  if (lost) node.classList.add("oc-degraded");
+  return node;
+}
+
+const mono = (text: string, color = "var(--text-2)") => css(el("span", {}, text), { ...MONO, color });
+
+// ---- Header ----------------------------------------------------------------
+
+/** Every repo the feed mentions: runs, waiting items, the queue and active milestones. */
+export function repoCount(s: Snapshot): number {
+  const repos = new Set<string>();
+  for (const r of s.runs.runs) repos.add(r.repo);
+  for (const i of s.waiting.items) repos.add(i.repo);
+  for (const q of s.factory.queue) repos.add(q.repo);
+  for (const m of s.factory.milestones) repos.add(m.repo);
+  return repos.size;
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+function header(s: Snapshot | null, feed: FeedState, layout: Layout): HTMLElement {
+  const lost = feed.state === "lost";
+  const name = css(el("span", {}, "Operator console"), { "font-size": "20px", "font-weight": "600", "letter-spacing": "-.4px" });
+  const right = css(el("div", {}), { "margin-left": "auto", display: "flex", "align-items": "center", gap: "14px" });
+  const head = css(el("header", { class: "oc-header" }, name), {
+    display: "flex",
+    "align-items": "center",
+    gap: "16px",
+    padding: layout === "pager" ? "12px 16px" : "16px 28px",
+    "border-bottom": "1px solid var(--seam)",
+    "box-shadow": "0 1px 0 rgba(255,255,255,.05)",
+  });
+
+  if (s && layout === "desktop") {
+    const scope = `${plural(repoCount(s), "REPO", "REPOS")} · ${plural(s.factory.milestones.length, "WAVE", "WAVES")} ACTIVE`;
+    append(head, css(el("span", { class: "oc-cap", attrs: { "data-part": "scope" } }, scope), { "margin-left": "8px" }));
+    const figure = (label: string, value: string, part: string) => {
+      const b = css(el("b", {}, value), { color: "var(--text-1)", "font-weight": "500" });
+      return stale(css(el("span", { attrs: { "data-part": part } }, `${label} `, b), { ...MONO, color: "var(--text-2)" }), lost);
+    };
+    append(
+      right,
+      figure("slots", `${s.factory.slots.used}/${s.factory.slots.cap}`, "slots"),
+      figure("merged today", String(s.factory.mergedToday), "merged"),
+    );
+  }
+  append(right, feedStatus(feed, { clock: layout === "desktop" }));
+  if (s) append(right, mono(`@${s.factory.operator.login}`, "var(--text-3)"));
+  append(head, right);
+  return head;
+}
+
+// ---- Banner row ------------------------------------------------------------
+
+function lamp(label: string, value: string): HTMLElement {
+  return css(
+    el(
+      "div",
+      { class: "oc-lamp oc-lamp--caution" },
+      el("span", { class: "oc-lamp__label" }, label),
+      el("span", { class: "oc-lamp__value" }, value),
+    ),
+    { flex: "none", "justify-content": "center", padding: "10px 16px" },
+  );
+}
+
+/**
+ * The factory-wide conditions under the header: the queue paused for spend,
+ * and the feed lost. Null when neither holds.
+ */
+export function bannerRow(s: Snapshot | null, feed: FeedState, layout: Layout = "desktop"): HTMLElement | null {
+  const spendPaused = s !== null && s.factory.spend.paused;
+  const lost = feed.state === "lost";
+  if (!spendPaused && !lost) return null;
+
+  const lamps: HTMLElement[] = [];
+  const message = css(el("div", { attrs: { role: "status" } }), {
+    flex: "1",
+    display: "flex",
+    "flex-wrap": "wrap",
+    "align-items": "center",
+    gap: "8px 12px",
+    padding: "8px 16px",
+    "border-radius": "6px",
+    background: "var(--well)",
+    "box-shadow": "inset 0 0 0 1px rgba(255,181,71,.45)",
+  });
+
+  if (spendPaused && s) {
+    const { spend, pause } = s.factory;
+    lamps.push(lamp("▲ QUEUE", "paused for spend"));
+    const at = pause?.reason === "spend" ? ` at ${utcClock(pause.since)}` : "";
+    append(
+      message,
+      css(
+        el(
+          "span",
+          {},
+          `Daily limit of ${limitUsd(spend.limitUsd)} reached${at}. No new runs start until the reset at ${utcClock(spend.resetsAt)} UTC or until the limit is raised.`,
+        ),
+        { "font-size": "14px" },
+      ),
+    );
+  }
+  if (lost) {
+    if (!spendPaused) lamps.push(lamp("▲ FEED", "lost"));
+    const since = feed.lastFreshAt === null ? "No update has arrived yet" : `Showing the last update from ${utcClock(feed.lastFreshAt)}`;
+    const stop = s?.factory.stopAvailable ? " · Stop still works" : "";
+    append(message, css(el("span", { attrs: { "data-part": "feed-note" } }, `${since}${stop}`), { ...MONO, color: "var(--text-3)", "margin-left": "auto" }));
+  }
+
+  return css(el("div", { class: "oc-banner", attrs: { "data-part": "banner" } }, ...lamps, message), {
+    margin: layout === "pager" ? "12px 16px 0" : "16px 28px 0",
+    display: "flex",
+    gap: "12px",
+    "align-items": "stretch",
+  });
+}
+
+// ---- Sections --------------------------------------------------------------
+
+function sectionHead(id: string, title: string, ...rest: Child[]): HTMLElement {
+  const h2 = css(el("h2", { attrs: { id } }, title), { margin: "0", "font-size": "16px", "font-weight": "600" });
+  return css(el("div", {}, h2, ...rest), { display: "flex", "align-items": "baseline", gap: "8px" });
+}
+
+function section(id: string, part: string, ...children: Child[]): HTMLElement {
+  return css(el("section", { attrs: { "aria-labelledby": id, "data-section": part } }, ...children), {
+    display: "flex",
+    "flex-direction": "column",
+    gap: "12px",
+    "min-width": "0",
+  });
+}
+
+function checkGlyph(): SVGElement {
+  return svg(
+    "svg",
+    { viewBox: "0 0 16 16", width: 20, height: 20, "aria-hidden": "true" },
+    svg("path", { d: "M3 8.5 6.5 12 13 4.5", fill: "none", stroke: "currentColor", "stroke-width": "2" }),
+  );
+}
+
+/** Waiting on you: alarm cards, or the empty well. */
+function waitingSection(s: Snapshot, feed: FeedState, now: number, layout: Layout): HTMLElement {
+  const lost = feed.state === "lost";
+  const view = waitingView(s.waiting, s.factory);
+  const count = lost
+    ? mono(`${view.count} · last known`, "var(--text-3)")
+    : mono(String(view.count), view.count > 0 ? "var(--blocked)" : "var(--text-3)");
+  count.setAttribute("data-part", "waiting-count");
+  const head = sectionHead(
+    `oc-waiting-h-${layout}`,
+    "Waiting on you",
+    count,
+    layout === "desktop" && view.count > 1 && !lost
+      ? css(el("span", { class: "oc-cap" }, "OLDEST FIRST IN EACH KIND"), { "margin-left": "auto" })
+      : null,
+  );
+
+  if (view.count === 0) {
+    const well = css(
+      el(
+        "div",
+        { class: "oc-well", attrs: { "data-part": "waiting-empty" } },
+        css(el("span", {}, checkGlyph()), { color: "var(--merged)" }),
+        css(el("div", {}, "Line running normally"), { "font-size": "16px", "font-weight": "600" }),
+        css(el("div", { class: "oc-alarm__meta" }, `No blocked runs, approvals or failures. ${view.mergedToday} merged today.`), {}),
+      ),
+      { padding: "20px", display: "flex", "flex-direction": "column", "align-items": "center", gap: "8px", "text-align": "center" },
+    );
+    return section(`oc-waiting-h-${layout}`, "waiting", head, degraded(well, lost));
+  }
+
+  const cards = view.cards.map((c) =>
+    degraded(alarmCard(c, { now, density: layout === "pager" ? "compact" : "full" }), lost),
+  );
+  return section(`oc-waiting-h-${layout}`, "waiting", head, ...cards);
+}
+
+/** "standard-medium" → "standard-med", as the reference rows shorten it. */
+export function shortProfile(profile: string): string {
+  return profile.replace(/-medium$/, "-med");
+}
+
+/** A run's elapsed time: to `endedAt`, or to `asOf` while it runs. */
+function elapsedMinutes(run: Run, asOf: number): number {
+  const end = run.endedAt === null ? asOf : Date.parse(run.endedAt);
+  return (end - Date.parse(run.startedAt)) / MINUTE;
+}
+
+const COLUMNS = "96px 52px minmax(0, 1fr) 64px 172px 60px 84px 128px";
+
+function gridRow(cells: Child[], props: Record<string, string>): HTMLElement {
+  return css(el("div", { attrs: { role: "row" } }, ...cells), {
+    display: "grid",
+    "grid-template-columns": COLUMNS,
+    gap: "10px",
+    "align-items": "center",
+    padding: "0 14px",
+    "border-bottom": "1px solid var(--seam)",
+    ...props,
+  });
+}
+
+const cell = (...children: Child[]) => el("span", { attrs: { role: "cell" } }, ...children);
+
+function waitReasons(s: Snapshot, run: Run): WaitReason[] {
+  const q = s.factory.queue.find((x) => x.repo === run.repo && x.issue.number === run.issue.number);
+  return q ? q.reasons : [];
+}
+
+/** One desktop run row, plus its stop log when a stop is under way or done. */
+function runRow(s: Snapshot, run: Run, feed: FeedState, now: number): HTMLElement[] {
+  const lost = feed.state === "lost";
+  const running = run.state === "running";
+  // While lost, a running run's elapsed time is only known up to the last fresh data.
+  const asOf = lost && feed.lastFreshAt !== null ? feed.lastFreshAt : now;
+  const dim = running ? "var(--text-2)" : "var(--text-3)";
+
+  const glyph = statusGlyph(run.state, running && lost ? "running?" : run.state);
+  const token = css(cell(issueTokenWithHover(runHover(run, asOf, waitReasons(s, run)))), { "justify-self": "start" });
+
+  const title = css(cell(run.issue.title), {
+    "font-size": "13px",
+    "white-space": "nowrap",
+    overflow: "hidden",
+    "text-overflow": "ellipsis",
+    color: running ? "var(--text-1)" : "var(--text-2)",
+  });
+  title.setAttribute("title", run.issue.title);
+  if (run.escalated) {
+    append(title, " ", css(el("span", { attrs: { "data-part": "escalated" } }, "▲ escalated"), {
+      color: "var(--blocked)",
+      "font-family": "var(--font-mono)",
+      "font-size": "11px",
+    }));
+  }
+
+  const elapsed = css(cell(duration(elapsedMinutes(run, asOf))), { ...MONO, color: dim });
+  const profileText =
+    run.state === "stopped" && run.stoppedBy !== null
+      ? `@${run.stoppedBy}${run.stoppedAt === null ? "" : ` ${utcClock(run.stoppedAt)}`}`
+      : `${shortProfile(run.profile)} · ${run.model}`;
+  const profile = css(cell(profileText), {
+    "font-family": "var(--font-mono)",
+    "font-size": "11.5px",
+    color: dim,
+    "white-space": "nowrap",
+    overflow: "hidden",
+    "text-overflow": "ellipsis",
+  });
+  profile.setAttribute("data-part", "profile");
+  const cost = css(cell(run.costUsd === null ? "·" : usd(run.costUsd)), {
+    ...MONO,
+    "text-align": "right",
+    color: running ? "var(--text-1)" : "var(--text-2)",
+  });
+
+  const links = css(cell(), { display: "flex", gap: "8px" });
+  const linkList = [
+    run.prUrl ? textLink("PR", run.prUrl) : textLink("Issue", run.issue.url),
+    textLink("Log", run.logUrl, { log: true }),
+  ];
+  for (const a of linkList) if (a) append(links, css(a, MONO));
+
+  const stopping = running && run.stopSteps.length > 0;
+  let stop: Child = cell();
+  if (running && s.factory.stopAvailable) {
+    const button = stopControl(run.issue.number, stopping ? { kind: "stopping" } : { kind: "idle" });
+    css(button, { height: "32px", padding: "0 12px 0 9px", "font-size": "13px" });
+    stop = css(cell(button), { "justify-self": "end" });
+  }
+
+  if (running) {
+    stale(elapsed, lost);
+    stale(cost, lost);
+  }
+
+  const row = gridRow([cell(glyph), token, title, elapsed, profile, cost, links, stop], {
+    height: running ? "52px" : "44px",
+    ...(running ? { background: "rgba(61,139,255,.06)" } : {}),
+  });
+  row.setAttribute("data-run", run.id);
+  row.setAttribute("data-state", run.state);
+
+  const out = [row];
+  if (run.stopSteps.length > 0 && (stopping || run.state === "stopped")) {
+    const log = logView(stopSequence(run, { feedLost: lost }));
+    css(log, { "font-size": "11.5px", margin: "8px 14px 8px auto", width: "340px" });
+    const logCell = css(el("div", { attrs: { role: "cell" } }, log), { display: "flex", flex: "1" });
+    out.push(css(el("div", { attrs: { role: "row", "data-part": "stop-log" } }, logCell), { display: "flex", "border-bottom": "1px solid var(--seam)" }));
+  }
+  return out;
+}
+
+/** "9 merged · 1 failed · 1 stopped in the last 24 h. Older runs are in GitHub." */
+function runsSummary(runs: Run[]): string {
+  const count = (state: Run["state"]) => runs.filter((r) => r.state === state).length;
+  const parts = [`${count("merged")} merged`, `${count("failed")} failed`, `${count("stopped")} stopped`];
+  return `${parts.join(" · ")} in the last 24 h. Older runs are in GitHub.`;
+}
+
+/** The runs table: newest first, the first `RUN_ROWS`, then "N more today". */
+export function runsSection(s: Snapshot, feed: FeedState, now: number): HTMLElement {
+  const lost = feed.state === "lost";
+  const runs = runsView(s.runs);
+  const cap = lost && feed.lastFreshAt !== null ? `LAST KNOWN · ${utcClock(feed.lastFreshAt)}` : "LAST 24 H · NEWEST FIRST";
+  const allRuns = textLink("All runs", RUNS_URL);
+  if (allRuns) css(allRuns, { ...MONO, "margin-left": "auto" });
+  const head = sectionHead("oc-runs-h", "Runs", el("span", { class: "oc-cap" }, cap), allRuns);
+
+  const panel = css(el("div", { class: "oc-panel", attrs: { role: "table", "aria-labelledby": "oc-runs-h" } }), {
+    position: "relative",
+  });
+  const caps = ["STATE", "ISSUE", "TITLE", "ELAPSED", "PROFILE · MODEL", "COST", "LINKS", ""].map((t, i) => {
+    const c = el("span", { class: "oc-cap", attrs: { role: "columnheader" } }, t);
+    return i === 5 ? css(c, { "text-align": "right" }) : c;
+  });
+  append(panel, gridRow(caps, { padding: "8px 14px" }));
+
+  const shown = runs.slice(0, RUN_ROWS);
+  const hidden = runs.slice(RUN_ROWS);
+  for (const run of shown) append(panel, ...runRow(s, run, feed, now));
+  if (shown.length === 0) {
+    append(panel, css(el("div", { class: "oc-alarm__meta" }, "No runs in the last 24 hours."), { padding: "14px" }));
+  }
+
+  const rest: Child[] = [];
+  if (hidden.length > 0) {
+    const start = dayStart(s.factory.spend.resetsAt);
+    const today = hidden.every((r) => Date.parse(r.startedAt) >= start);
+    const more = textLink(`${hidden.length} more ${today ? "today" : "in the last 24 h"}`, RUNS_URL);
+    if (more) rest.push(css(more, { ...MONO, "align-self": "flex-start" }));
+  }
+  rest.push(el("span", { class: "oc-alarm__meta" }, runsSummary(runs)));
+
+  return section("oc-runs-h", "runs", head, degraded(panel, lost), ...rest);
+}
+
+const COST_ZONE: Partial<Record<Run["state"], BulletZone>> = {
+  failed: "failed",
+  "in review": "approval",
+  blocked: "blocked",
+  merged: "merged",
+  stopped: "stopped",
+};
+
+/** Spend today: the gauge, then cost by run today. */
+function spendSection(s: Snapshot, feed: FeedState, now: number): HTMLElement {
+  const lost = feed.state === "lost";
+  const view = spendView(s.factory, now);
+  const gauge = degraded(spendGauge(view), lost);
+  css(gauge, { width: "auto" });
+
+  const costs = costView(s.runs, s.factory);
+  const byRun = css(el("div", { class: "oc-panel", attrs: { "data-part": "by-run" } }, el("span", { class: "oc-cap" }, "BY RUN TODAY")), {
+    padding: "14px",
+    display: "flex",
+    "flex-direction": "column",
+    gap: "10px",
+  });
+  const max = costs.top[0]?.costUsd ?? 0;
+  for (const { run, costUsd } of costs.top) {
+    const zone = COST_ZONE[run.state];
+    const bar = bulletBar(`#${run.issue.number}`, usd(costUsd), { value: max > 0 ? costUsd / max : 0, ...(zone ? { zone } : {}) });
+    css(bar, { "grid-template-columns": "52px 1fr 52px" });
+    append(byRun, bar);
+  }
+  if (costs.runs.length === 0) append(byRun, el("span", { class: "oc-alarm__meta" }, "No runs today."));
+  if (costs.more.count > 0) {
+    append(byRun, el("span", { class: "oc-alarm__meta" }, `+ ${costs.more.count} more · ${usd(costs.more.usd)} total`));
+  }
+  if (costs.mismatch) {
+    append(
+      byRun,
+      css(el("span", { class: "oc-alarm__meta", attrs: { "data-part": "cost-mismatch" } }, `runs add up to ${usd(costs.runsTotalUsd)}; the gauge says ${usd(costs.todayUsd)}`), {
+        color: "var(--blocked)",
+      }),
+    );
+  }
+
+  return section("oc-spend-h", "spend", sectionHead("oc-spend-h", "Spend today"), gauge, degraded(byRun, lost));
+}
+
+// ---- Layouts ---------------------------------------------------------------
+
+function page(...children: Child[]): HTMLElement {
+  return css(el("div", { class: "oc-page" }, ...children), {
+    "min-height": "100vh",
+    "box-sizing": "border-box",
+    background: "linear-gradient(180deg, var(--chassis-top), var(--chassis-bottom) 22%)",
+    color: "var(--text-1)",
+    "font-family": "var(--font-sans)",
+    display: "flex",
+    "flex-direction": "column",
+  });
+}
+
+function waitingForFeed(feed: FeedState): HTMLElement {
+  const text = feed.state === "lost" ? "No update from the feed yet." : "Connecting to the feed…";
+  return css(el("p", { class: "oc-alarm__meta", attrs: { "data-part": "connecting" } }, text), { padding: "24px 28px", margin: "0" });
+}
+
+/** The control room: header, banner row, then Waiting on you (400px), Runs (fluid) and Spend today (320px). */
+export function renderDesktop(s: Snapshot | null, feed: FeedState, now: number): HTMLElement {
+  const root = page(header(s, feed, "desktop"), bannerRow(s, feed, "desktop"));
+  root.setAttribute("data-layout", "desktop");
+  if (s === null) {
+    append(root, waitingForFeed(feed));
+    return root;
+  }
+  const columns = css(
+    el("div", {}, waitingSection(s, feed, now, "desktop"), runsSection(s, feed, now), spendSection(s, feed, now)),
+    {
+      flex: "1",
+      padding: "20px 28px",
+      display: "grid",
+      "grid-template-columns": "400px minmax(0, 1fr) 320px",
+      gap: "20px",
+      "align-items": "start",
+    },
+  );
+  append(root, columns);
+  return root;
+}
+
+/**
+ * The pager's placeholder: the same sections stacked in one column, so a phone
+ * isn't left blank. W1-6 replaces it with the pager design.
+ */
+export function renderPager(s: Snapshot | null, feed: FeedState, now: number): HTMLElement {
+  const root = page(header(s, feed, "pager"), bannerRow(s, feed, "pager"));
+  root.setAttribute("data-layout", "pager");
+  if (s === null) {
+    append(root, waitingForFeed(feed));
+    return root;
+  }
+  const lost = feed.state === "lost";
+  const runs = runsView(s.runs).map((run) =>
+    css(
+      el(
+        "div",
+        { attrs: { "data-run": run.id } },
+        statusGlyph(run.state, run.state === "running" && lost ? "running?" : run.state),
+        issueToken(run.issue, run.state),
+        css(el("span", {}, run.issue.title), { flex: "1", "min-width": "0", overflow: "hidden", "text-overflow": "ellipsis", "white-space": "nowrap" }),
+        mono(run.costUsd === null ? "·" : usd(run.costUsd)),
+      ),
+      { display: "flex", "align-items": "center", gap: "10px", "min-height": "44px", "border-bottom": "1px solid var(--seam)", padding: "0 12px" },
+    ),
+  );
+  const strip = degraded(spendStrip(spendView(s.factory, now)), lost);
+  const body = css(
+    el(
+      "div",
+      {},
+      waitingSection(s, feed, now, "pager"),
+      section("oc-runs-h-pager", "runs", sectionHead("oc-runs-h-pager", "Runs"), degraded(el("div", { class: "oc-panel" }, ...runs), lost)),
+      section("oc-spend-h-pager", "spend", sectionHead("oc-spend-h-pager", "Spend today"), strip),
+    ),
+    { padding: "16px", display: "flex", "flex-direction": "column", gap: "20px" },
+  );
+  append(root, body);
+  return root;
+}
+
+// ---- Hover card ------------------------------------------------------------
+
+/**
+ * Opens an issue token's hover card on hover and on keyboard focus, and closes
+ * it on leave, blur or Escape. The CSS does the same on devices with hover;
+ * this makes keyboard focus work everywhere and lets Escape dismiss it.
+ */
+export function wireHoverCards(root: HTMLElement): void {
+  for (const wrap of root.querySelectorAll<HTMLElement>(".oc-tokenwrap")) {
+    const card = wrap.querySelector<HTMLElement>(".oc-hover");
+    if (!card) continue;
+    const open = () => card.classList.add("oc-hover--open");
+    const close = () => card.classList.remove("oc-hover--open");
+    wrap.addEventListener("mouseenter", open);
+    wrap.addEventListener("mouseleave", () => {
+      if (!wrap.contains(document.activeElement)) close();
+    });
+    wrap.addEventListener("focusin", open);
+    wrap.addEventListener("focusout", (event) => {
+      const next = (event as FocusEvent).relatedTarget;
+      if (!(next instanceof Node) || !wrap.contains(next)) close();
+    });
+    wrap.addEventListener("keydown", (event) => {
+      if ((event as KeyboardEvent).key === "Escape") close();
+    });
+  }
+}
+
+// ---- The shell -------------------------------------------------------------
+
+type MediaQuery = { matches: boolean; addEventListener?(type: "change", listener: () => void): void };
+
+export type AppOptions = {
+  root: HTMLElement;
+  fetch?: Fetch;
+  /** The clock; tests pass a fake one. */
+  now?: () => number;
+  matchMedia?: (query: string) => MediaQuery;
+};
+
+export type App = {
+  /** Fetches the three routes now and renders. */
+  refresh(): Promise<void>;
+  /** Checks the feed state and renders what changed. */
+  tick(): void;
+  stop(): void;
+  layout(): Layout;
+};
+
+/** Which focusable element had focus, by position, so a re-render can put it back. */
+const FOCUSABLE = "a[href], button, [tabindex]";
+
+export function startApp(options: AppOptions): App {
+  const { root } = options;
+  const now = options.now ?? (() => Date.now());
+  const fetchFn = options.fetch;
+  const media = (options.matchMedia ?? ((q: string) => window.matchMedia(q)))(PAGER_QUERY);
+
+  const startedAt = now();
+  let snapshot: Snapshot | null = null;
+  let lastSuccessAt: number | null = null;
+  let renderedKey = "";
+  let stopped = false;
+  let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Bumped on every successful fetch whose body differs from the last. */
+  let dataVersion = 0;
+  let lastBody = "";
+
+  const layout = (): Layout => (media.matches ? "pager" : "desktop");
+
+  const feed = (): FeedState =>
+    feedState({
+      now: now(),
+      startedAt,
+      lastSuccessAt,
+      generatedAt: snapshot ? [snapshot.waiting.generatedAt, snapshot.runs.generatedAt, snapshot.factory.generatedAt] : [],
+    });
+
+  /**
+   * Renders when the data, the layout, the feed state or the minute changes.
+   * In between, only the "FEED LOST 00:14" clock moves, so the page keeps the
+   * operator's focus and any open hover card.
+   */
+  function render(force = false): void {
+    const t = now();
+    const f = feed();
+    const key = JSON.stringify([layout(), f.state, Math.floor(t / MINUTE), dataVersion]);
+    if (!force && key === renderedKey) {
+      if (f.state === "lost") {
+        const chip = root.querySelector(".oc-header .oc-feed");
+        if (chip) chip.replaceWith(feedStatus(f, { clock: layout() === "desktop" }));
+      }
+      return;
+    }
+    const focusables = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)];
+    const focused = focusables.indexOf(document.activeElement as HTMLElement);
+
+    const view = layout() === "pager" ? renderPager(snapshot, f, t) : renderDesktop(snapshot, f, t);
+    if (layout() === "desktop") wireHoverCards(view);
+    root.replaceChildren(view);
+    renderedKey = key;
+
+    if (focused >= 0) root.querySelectorAll<HTMLElement>(FOCUSABLE)[focused]?.focus();
+  }
+
+  async function refresh(): Promise<void> {
+    try {
+      const [waiting, runs, factory] = await Promise.all([getWaiting(fetchFn), getRuns(undefined, fetchFn), getFactory(fetchFn)]);
+      if (stopped) return;
+      lastSuccessAt = now();
+      const body = JSON.stringify([waiting, runs, factory]);
+      if (body !== lastBody) {
+        lastBody = body;
+        dataVersion++;
+        snapshot = { waiting, runs, factory };
+      }
+    } catch {
+      // Keep the last good snapshot. The feed state turns lost after 30 s.
+    }
+    if (!stopped) render();
+  }
+
+  function loop(): void {
+    void refresh().finally(() => {
+      if (!stopped) refreshTimer = setTimeout(loop, REFRESH_MS);
+    });
+  }
+
+  const ticker = setInterval(() => {
+    if (!stopped) render();
+  }, TICK_MS);
+  media.addEventListener?.("change", () => {
+    if (!stopped) render(true);
+  });
+
+  render(true);
+  loop();
+
+  return {
+    refresh,
+    tick: () => render(),
+    stop() {
+      stopped = true;
+      clearInterval(ticker);
+      if (refreshTimer !== undefined) clearTimeout(refreshTimer);
+    },
+    layout,
+  };
+}
+
+// The page loads this file as app.js into an empty #app (index.html). Tests
+// import it without that element, so nothing starts on import there.
+if (typeof document !== "undefined") {
+  const root = document.getElementById("app");
+  if (root) startApp({ root });
+}
