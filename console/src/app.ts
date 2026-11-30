@@ -2,8 +2,7 @@
 /**
  * The console's app shell (W1-5): fetch the three read routes every 15
  * seconds, build W1-2's view model, and render the control room at 1440px, or
- * the pager below 760px wide (W1-6 builds the pager; until then it's a plain
- * stack of the same sections).
+ * the pager below 760px wide (W1-6).
  *
  * The shell holds the last good snapshot and never blanks it. When the feed is
  * lost (30 s without a successful fetch, or data over 3 minutes old) it keeps
@@ -109,13 +108,18 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 function header(s: Snapshot | null, feed: FeedState, layout: Layout): HTMLElement {
   const lost = feed.state === "lost";
-  const name = css(el("span", {}, "Operator console"), { "font-size": "20px", "font-weight": "600", "letter-spacing": "-.4px" });
+  const pager = layout === "pager";
+  const name = css(el("span", {}, "Operator console"), {
+    "font-size": pager ? "17px" : "20px",
+    "font-weight": "600",
+    "letter-spacing": pager ? "-.3px" : "-.4px",
+  });
   const right = css(el("div", {}), { "margin-left": "auto", display: "flex", "align-items": "center", gap: "14px" });
   const head = css(el("header", { class: "oc-header" }, name), {
     display: "flex",
     "align-items": "center",
-    gap: "16px",
-    padding: layout === "pager" ? "12px 16px" : "16px 28px",
+    gap: pager ? "10px" : "16px",
+    padding: pager ? "18px 16px 14px" : "16px 28px",
     "border-bottom": "1px solid var(--seam)",
     "box-shadow": "0 1px 0 rgba(255,255,255,.05)",
   });
@@ -133,8 +137,8 @@ function header(s: Snapshot | null, feed: FeedState, layout: Layout): HTMLElemen
       figure("merged today", String(s.factory.mergedToday), "merged"),
     );
   }
-  append(right, feedStatus(feed, { clock: layout === "desktop" }));
-  if (s) append(right, mono(`@${s.factory.operator.login}`, "var(--text-3)"));
+  append(right, feedStatus(feed, { clock: true }));
+  if (s) append(right, css(mono(`@${s.factory.operator.login}`, "var(--text-3)"), pager ? { "font-size": "11px" } : {}));
   append(head, right);
   return head;
 }
@@ -514,43 +518,242 @@ export function renderDesktop(s: Snapshot | null, feed: FeedState, now: number):
   return root;
 }
 
+// ---- The pager -------------------------------------------------------------
+
+/** The pager's section heading: 15px, as `pager.dc.html`. */
+function pagerHead(id: string, title: string, ...rest: Child[]): HTMLElement {
+  const head = sectionHead(id, title, ...rest);
+  css(head.firstElementChild as HTMLElement, { "font-size": "15px" });
+  return head;
+}
+
+function pagerSection(id: string, part: string, padding: string, ...children: Child[]): HTMLElement {
+  return css(section(id, part, ...children), { padding, gap: "10px" });
+}
+
 /**
- * The pager's placeholder: the same sections stacked in one column, so a phone
- * isn't left blank. W1-6 replaces it with the pager design.
+ * The pager's notice under the header: one well with plain lines, no lamps, so
+ * it fits 390px. Null when neither the queue is paused for spend nor the feed lost.
+ */
+export function pagerNotice(s: Snapshot | null, feed: FeedState): HTMLElement | null {
+  const spendPaused = s !== null && s.factory.spend.paused;
+  const lost = feed.state === "lost";
+  if (!spendPaused && !lost) return null;
+  const lines: Child[] = [];
+  if (spendPaused && s) {
+    const { spend } = s.factory;
+    lines.push(
+      css(el("span", { attrs: { "data-part": "spend-note" } }, `▲ Queue paused for spend. Daily limit of ${limitUsd(spend.limitUsd)} reached; no new runs start until ${utcClock(spend.resetsAt)} UTC.`), {
+        color: "var(--text-1)",
+      }),
+    );
+  }
+  if (lost) {
+    const since = feed.lastFreshAt === null ? "No update has arrived yet." : `Showing the last update from ${utcClock(feed.lastFreshAt)}.`;
+    const stop = s?.factory.stopAvailable ? " Stop still works." : "";
+    lines.push(el("span", { attrs: { "data-part": "feed-note" } }, `${since}${stop}`));
+  }
+  return css(el("div", { class: "oc-banner", attrs: { role: "status", "data-part": "banner" } }, ...lines), {
+    margin: "12px 16px 0",
+    padding: "10px 12px",
+    "border-radius": "6px",
+    background: "var(--well)",
+    "box-shadow": "inset 0 0 0 1px rgba(255,181,71,.5)",
+    "font-size": "13px",
+    color: "var(--text-2)",
+    display: "flex",
+    "flex-direction": "column",
+    gap: "4px",
+  });
+}
+
+/** Waiting on you on the pager: compact alarm cards, or the healthy well. */
+function pagerWaiting(s: Snapshot, feed: FeedState, now: number): HTMLElement {
+  const lost = feed.state === "lost";
+  const view = waitingView(s.waiting, s.factory);
+  const count = lost
+    ? mono(`${view.count} · stale`, "var(--text-3)")
+    : view.count > 0
+      ? mono(String(view.count), "var(--blocked)")
+      : null;
+  count?.setAttribute("data-part", "waiting-count");
+  const head = pagerHead("oc-waiting-h-pager", "Waiting on you", count);
+
+  if (view.count === 0) {
+    const check = svg(
+      "svg",
+      { width: 28, height: 28, viewBox: "0 0 28 28", "aria-hidden": "true" },
+      svg("circle", { cx: 14, cy: 14, r: 12, fill: "none", stroke: "var(--running)", "stroke-width": "1.5" }),
+      svg("path", {
+        d: "M8.5 14.5 12.5 18.5 19.5 10",
+        fill: "none",
+        stroke: "var(--running)",
+        "stroke-width": "2",
+        "stroke-linecap": "round",
+        "stroke-linejoin": "round",
+      }),
+    );
+    const well = css(
+      el(
+        "div",
+        { class: "oc-well", attrs: { "data-part": "waiting-empty" } },
+        check,
+        css(el("span", {}, "Line running normally"), { "font-size": "16px", "font-weight": "500" }),
+        stale(
+          css(el("span", { attrs: { "data-part": "merged" } }, `No blocked runs, approvals or failures. ${view.mergedToday} merged today.`), {
+            "font-size": "13px",
+            color: "var(--text-2)",
+          }),
+          lost,
+        ),
+      ),
+      { padding: "28px 16px", display: "flex", "flex-direction": "column", "align-items": "center", gap: "10px", "text-align": "center" },
+    );
+    return pagerSection("oc-waiting-h-pager", "waiting", "16px", head, degraded(well, lost));
+  }
+
+  const cards = view.cards.map((c) => degraded(alarmCard(c, { now, density: "compact" }), lost));
+  return pagerSection("oc-waiting-h-pager", "waiting", "16px", head, ...cards);
+}
+
+const WRAP = { "overflow-wrap": "anywhere", "min-width": "0" };
+
+/** "standard-medium · claude-sonnet-4.5 · budget 61%", or "escalated → …" for an escalated run. */
+export function pagerProfileLine(run: Run): string {
+  const parts = [`${run.escalated ? "escalated → " : ""}${run.profile}`, run.model];
+  if (run.budgetUsedPct !== null) parts.push(`budget ${Math.round(run.budgetUsedPct)}%`);
+  return parts.join(" · ");
+}
+
+/** The stop log under a run that is stopping or stopped. */
+function pagerStopLog(run: Run, lost: boolean): HTMLElement | null {
+  const stopping = run.state === "running" && run.stopSteps.length > 0;
+  if (run.stopSteps.length === 0 || !(stopping || run.state === "stopped")) return null;
+  const log = logView(stopSequence(run, { feedLost: lost }));
+  log.setAttribute("data-part", "stop-log");
+  return css(log, { "font-size": "11.5px" });
+}
+
+/**
+ * A running run, expanded: state, issue, elapsed and cost; the title; profile,
+ * model and budget use; PR and Log links and Hold to stop (44px), then the stop
+ * log while it stops.
+ */
+function pagerRunningRow(s: Snapshot, run: Run, feed: FeedState, now: number): HTMLElement {
+  const lost = feed.state === "lost";
+  const asOf = lost && feed.lastFreshAt !== null ? feed.lastFreshAt : now;
+  const glyph = statusGlyph(run.state, lost ? "running?" : run.state);
+  if (lost) css(glyph, { opacity: ".6" });
+  const figures = stale(
+    css(el("span", { attrs: { "data-part": "figures" } }, `${duration(elapsedMinutes(run, asOf))} · ${run.costUsd === null ? "·" : usd(run.costUsd)}`), {
+      ...MONO,
+      color: "var(--text-2)",
+      "margin-left": "auto",
+      "white-space": "nowrap",
+    }),
+    lost,
+  );
+  const top = css(el("div", {}, glyph, issueToken(run.issue, run.state), figures), { display: "flex", "align-items": "center", gap: "8px" });
+  const title = css(el("span", {}, run.issue.title), { "font-size": "14px", ...WRAP });
+  const meta = css(el("span", { class: "oc-alarm__meta", attrs: { "data-part": "profile" } }, pagerProfileLine(run)), WRAP);
+
+  const actions = css(el("div", {}), { display: "flex", "align-items": "center", gap: "10px", "flex-wrap": "wrap" });
+  const links = [run.prUrl ? textLink("PR", run.prUrl) : textLink("Issue", run.issue.url), textLink("Log", run.logUrl, { log: true })];
+  for (const a of links) if (a) append(actions, css(a, MONO));
+  if (s.factory.stopAvailable) {
+    const stopping = run.stopSteps.length > 0;
+    const button = stopControl(run.issue.number, stopping ? { kind: "stopping" } : { kind: "idle" });
+    append(actions, css(button, { "margin-left": "auto", height: "44px", "min-height": "44px", "border-radius": "22px" }));
+  }
+
+  const row = css(el("div", { attrs: { "data-run": run.id, "data-state": run.state } }, top, title, meta, actions, pagerStopLog(run, lost)), {
+    padding: "12px",
+    display: "flex",
+    "flex-direction": "column",
+    gap: "10px",
+    "border-bottom": "1px solid var(--seam)",
+  });
+  return row;
+}
+
+/** Any other run, on one line: state, issue, title, cost (or who stopped it and when). */
+function pagerRow(run: Run, lost: boolean): HTMLElement {
+  const title = css(el("span", { attrs: { title: run.issue.title } }, run.issue.title), {
+    "font-size": "13px",
+    color: "var(--text-2)",
+    flex: "1",
+    "min-width": "0",
+    "white-space": "nowrap",
+    overflow: "hidden",
+    "text-overflow": "ellipsis",
+  });
+  const stoppedBy = run.state === "stopped" && run.stoppedBy !== null;
+  const right = stoppedBy
+    ? css(mono(`@${run.stoppedBy}${run.stoppedAt === null ? "" : ` ${utcClock(run.stoppedAt)}`}`, "var(--text-3)"), { "font-size": "11px" })
+    : mono(run.costUsd === null ? "·" : usd(run.costUsd));
+  right.setAttribute("data-part", stoppedBy ? "stopped-by" : "cost");
+  css(right, { "white-space": "nowrap" });
+  const line = css(el("div", {}, statusGlyph(run.state), issueToken(run.issue, run.state), title, right), {
+    display: "flex",
+    "align-items": "center",
+    gap: "8px",
+    "min-height": "20px",
+  });
+  return css(el("div", { attrs: { "data-run": run.id, "data-state": run.state } }, line, pagerStopLog(run, lost)), {
+    padding: "12px",
+    display: "flex",
+    "flex-direction": "column",
+    gap: "10px",
+    "border-bottom": "1px solid var(--seam)",
+  });
+}
+
+/** "6 more today" past the cutoff, as on desktop. */
+function moreRuns(s: Snapshot, hidden: Run[]): HTMLElement | null {
+  if (hidden.length === 0) return null;
+  const start = dayStart(s.factory.spend.resetsAt);
+  const today = hidden.every((r) => Date.parse(r.startedAt) >= start);
+  const more = textLink(`${hidden.length} more ${today ? "today" : "in the last 24 h"}`, RUNS_URL);
+  return more ? css(more, { ...MONO, "align-self": "flex-start" }) : null;
+}
+
+function pagerRuns(s: Snapshot, feed: FeedState, now: number): HTMLElement {
+  const lost = feed.state === "lost";
+  const runs = runsView(s.runs);
+  const running = runs.filter((r) => r.state === "running").length;
+  const cap = lost ? "LAST KNOWN" : `LAST 24 H · ${running} RUNNING`;
+  const head = pagerHead("oc-runs-h-pager", "Runs", el("span", { class: "oc-cap", attrs: { "data-part": "runs-cap" } }, cap));
+
+  const shown = runs.slice(0, RUN_ROWS);
+  const panel = css(el("div", { class: "oc-panel" }), { display: "flex", "flex-direction": "column" });
+  for (const run of shown) append(panel, run.state === "running" ? pagerRunningRow(s, run, feed, now) : pagerRow(run, lost));
+  if (shown.length === 0) {
+    append(panel, css(el("div", { class: "oc-alarm__meta" }, "No runs in the last 24 hours."), { padding: "12px" }));
+  }
+  return pagerSection("oc-runs-h-pager", "runs", "4px 16px 16px", head, degraded(panel, lost), moreRuns(s, runs.slice(RUN_ROWS)));
+}
+
+/**
+ * The pager, below 760px wide (`pager.dc.html`, `pager-states.dc.html`): one
+ * scrolling column with the header, then Waiting on you, Runs and the spend
+ * strip stacked. Its own layout, from the same view model as the control room.
  */
 export function renderPager(s: Snapshot | null, feed: FeedState, now: number): HTMLElement {
-  const root = page(header(s, feed, "pager"), bannerRow(s, feed, "pager"));
+  const root = page(header(s, feed, "pager"), pagerNotice(s, feed));
   root.setAttribute("data-layout", "pager");
+  css(root, { width: "100%", "max-width": "100%", "overflow-x": "hidden" });
   if (s === null) {
-    append(root, waitingForFeed(feed));
+    append(root, css(waitingForFeed(feed), { padding: "24px 16px" }));
     return root;
   }
   const lost = feed.state === "lost";
-  const runs = runsView(s.runs).map((run) =>
-    css(
-      el(
-        "div",
-        { attrs: { "data-run": run.id } },
-        statusGlyph(run.state, run.state === "running" && lost ? "running?" : run.state),
-        issueToken(run.issue, run.state),
-        css(el("span", {}, run.issue.title), { flex: "1", "min-width": "0", overflow: "hidden", "text-overflow": "ellipsis", "white-space": "nowrap" }),
-        mono(run.costUsd === null ? "·" : usd(run.costUsd)),
-      ),
-      { display: "flex", "align-items": "center", gap: "10px", "min-height": "44px", "border-bottom": "1px solid var(--seam)", padding: "0 12px" },
-    ),
-  );
   const strip = degraded(spendStrip(spendView(s.factory, now)), lost);
-  const body = css(
-    el(
-      "div",
-      {},
-      waitingSection(s, feed, now, "pager"),
-      section("oc-runs-h-pager", "runs", sectionHead("oc-runs-h-pager", "Runs"), degraded(el("div", { class: "oc-panel" }, ...runs), lost)),
-      section("oc-spend-h-pager", "spend", sectionHead("oc-spend-h-pager", "Spend today"), strip),
-    ),
-    { padding: "16px", display: "flex", "flex-direction": "column", gap: "20px" },
+  append(
+    root,
+    pagerWaiting(s, feed, now),
+    pagerRuns(s, feed, now),
+    pagerSection("oc-spend-h-pager", "spend", "4px 16px 24px", pagerHead("oc-spend-h-pager", "Spend today"), strip),
   );
-  append(root, body);
   return root;
 }
 
@@ -644,7 +847,7 @@ export function startApp(options: AppOptions): App {
     if (!force && key === renderedKey) {
       if (f.state === "lost") {
         const chip = root.querySelector(".oc-header .oc-feed");
-        if (chip) chip.replaceWith(feedStatus(f, { clock: layout() === "desktop" }));
+        if (chip) chip.replaceWith(feedStatus(f, { clock: true }));
       }
       return;
     }

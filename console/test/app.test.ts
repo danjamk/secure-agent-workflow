@@ -328,14 +328,128 @@ describe("helpers", () => {
     expect(shortProfile("frontier-high")).toBe("frontier-high");
   });
 
-  it("renders the pager placeholder from the same snapshot", () => {
-    const s = fixture("working");
-    const { feed, now } = live(s);
-    const page = renderPager(s, feed, now);
+});
+
+// ---- The pager -------------------------------------------------------------
+
+function pager(name: string, state: "live" | "lost" = "live"): { s: Snapshot; page: HTMLElement } {
+  const s = fixture(name);
+  const { feed, now } = state === "live" ? live(s) : lost(s);
+  const page = renderPager(s, feed, now);
+  document.body.replaceChildren(page);
+  return { s, page };
+}
+
+const runningRows = (page: Element) => runRows(page).filter((r) => r.dataset.state === "running");
+
+describe("the pager", () => {
+  it("renders working: three compact cards, seven runs, the spend strip", () => {
+    const { page } = pager("working");
     expect(page.dataset.layout).toBe("pager");
-    expect(page.querySelectorAll('[data-section="waiting"] .oc-alarm')).toHaveLength(3);
-    expect(page.querySelectorAll('[data-section="runs"] [data-run]')).toHaveLength(7);
-    expect(text(page)).toContain("$41.20");
+    const sections = [...page.querySelectorAll<HTMLElement>("[data-section]")].map((n) => n.dataset.section);
+    expect(sections).toEqual(["waiting", "runs", "spend"]);
+    expect(page.querySelectorAll('[data-section="waiting"] .oc-alarm.oc-alarm--compact')).toHaveLength(3);
+    expect(text(q(page, '[data-part="waiting-count"]'))).toBe("3");
+    expect(runRows(page)).toHaveLength(7);
+    expect(text(q(page, '[data-part="runs-cap"]'))).toBe("LAST 24 H · 2 RUNNING");
+    expect(q(page, ".oc-gauge-strip")).not.toBeNull();
+    expect(q(page, ".oc-dial, .oc-gauge")).toBeNull();
+    expect(text(q(page, '[data-section="spend"]'))).toContain("$41.20");
+    expect(q(page, '[data-part="banner"]')).toBeNull();
+    expect(text(q(page, ".oc-header"))).toContain("@");
+  });
+
+  it("expands running rows with figures, profile, links and a 44px Hold to stop", () => {
+    const { page } = pager("working");
+    const rows = runningRows(page);
+    expect(rows).toHaveLength(2);
+    const r42 = row(page, 42);
+    expect(text(r42)).toContain("Snapshot the run profile at dispatch");
+    expect(text(q(r42, '[data-part="profile"]'))).toMatch(/^standard-medium · .+ · budget 61%$/);
+    expect(text(q(r42, '[data-part="figures"]'))).toMatch(/^\S+ · \$\d+\.\d\d$/);
+    const links = [...r42.querySelectorAll("a")].map((a) => text(a));
+    expect(links).toEqual(expect.arrayContaining(["PR ↗", "Log ↗"]));
+    const stop = r42.querySelector<HTMLButtonElement>("button.oc-stop")!;
+    expect(stop.getAttribute("aria-label")).toBe("Hold to stop run 42");
+    expect(text(stop)).toBe("Hold to stop");
+    expect(stop.style.getPropertyValue("height")).toBe("44px");
+    expect(stop.style.getPropertyValue("min-height")).toBe("44px");
+    expect(text(q(row(page, 50), '[data-part="profile"]'))).toMatch(/^escalated → /);
+  });
+
+  it("keeps other rows on one line with state, issue, title and cost", () => {
+    const { page } = pager("working");
+    const r41 = row(page, 41);
+    expect(r41.dataset.state).toBe("merged");
+    expect(r41.querySelector("button")).toBeNull();
+    expect(r41.querySelector('[data-part="profile"]')).toBeNull();
+    expect(text(q(r41, '[data-part="cost"]'))).toMatch(/^\$\d+\.\d\d$/);
+    expect(q(r41, ".oc-status")).not.toBeNull();
+  });
+
+  it("renders healthy: Line running normally with the merged-today line", () => {
+    const { s, page } = pager("healthy");
+    const well = q(page, '[data-part="waiting-empty"]')!;
+    expect(text(well)).toContain("Line running normally");
+    expect(text(q(well, '[data-part="merged"]'))).toBe(
+      `No blocked runs, approvals or failures. ${s.factory.mergedToday} merged today.`,
+    );
+    expect(page.querySelectorAll('[data-section="waiting"] .oc-alarm')).toHaveLength(0);
+    expect(runningRows(page)).toHaveLength(2);
+    expect(page.querySelectorAll("button.oc-stop")).toHaveLength(2);
+  });
+
+  it("renders stopped: who stopped it and when, and the completed log", () => {
+    const { page } = pager("stopped");
+    const r42 = row(page, 42);
+    expect(r42.dataset.state).toBe("stopped");
+    expect(text(q(r42, '[data-part="stopped-by"]'))).toBe("@danjamk 14:21");
+    expect(r42.querySelector("button")).toBeNull();
+    expect(r42.querySelectorAll('[data-part="stop-log"] .oc-log__step')).toHaveLength(3);
+    expect(runningRows(page).map((r) => text(r.querySelector(".oc-token")))).toEqual(["#50"]);
+  });
+
+  it("shows a stopping run's log under its disabled Stop", () => {
+    const { page } = pager("stopping");
+    const r42 = row(page, 42);
+    const stop = r42.querySelector<HTMLButtonElement>("button.oc-stop")!;
+    expect(stop.disabled).toBe(true);
+    expect(text(stop)).toBe("Stopping…");
+    expect(r42.querySelector('[data-part="stop-log"]')).not.toBeNull();
+  });
+
+  it("renders no Stop on a feed without the stop route", () => {
+    const { page } = pager("paused-operator");
+    expect(page.querySelectorAll("button.oc-stop")).toHaveLength(0);
+  });
+
+  it("explains a spend pause in the notice", () => {
+    const { page } = pager("paused-spend");
+    expect(text(q(page, '[data-part="spend-note"]'))).toContain("Queue paused for spend");
+  });
+
+  it("shows feed lost as on desktop: notice, strikes, running?, degraded, nothing blanked", () => {
+    const { page } = pager("working", "lost");
+    expect(q(page, ".oc-header .oc-feed")?.classList.contains("oc-feed--lost")).toBe(true);
+    expect(text(q(page, '[data-part="feed-note"]'))).toMatch(/^Showing the last update from \d\d:\d\d\. Stop still works\.$/);
+    expect(text(q(page, '[data-part="waiting-count"]'))).toBe("3 · stale");
+    expect(text(q(page, '[data-part="runs-cap"]'))).toBe("LAST KNOWN");
+    const r42 = row(page, 42);
+    expect(text(q(r42, ".oc-status"))).toBe("running?");
+    expect(q(r42, '[data-part="figures"]')?.classList.contains("oc-stale")).toBe(true);
+    expect(r42.querySelector("button.oc-stop")).not.toBeNull();
+    expect(page.querySelectorAll(".oc-alarm.oc-degraded")).toHaveLength(3);
+    expect(q(page, ".oc-gauge-strip")?.classList.contains("oc-degraded")).toBe(true);
+    expect(runRows(page)).toHaveLength(7);
+  });
+
+  it("says when no update has arrived yet", () => {
+    const s = fixture("working");
+    const { now } = lost(s);
+    const feed = feedState({ now, startedAt: now - 31_000, lastSuccessAt: null, generatedAt: [] });
+    const page = renderPager(null, feed, now);
+    expect(text(q(page, '[data-part="feed-note"]'))).toBe("No update has arrived yet.");
+    expect(q(page, '[data-part="connecting"]')).not.toBeNull();
   });
 });
 
