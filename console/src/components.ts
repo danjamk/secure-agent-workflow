@@ -1,0 +1,684 @@
+/**
+ * The Phase 1 components (W1-3): render functions that return DOM nodes with
+ * `components.css` classes, per `console/design/components/` and the copy in
+ * `console/design/reference/`. They take W1-2's view model and the route
+ * contract's types, and hold no state: the caller renders again on change.
+ *
+ * Run data is written by agents, so it reaches the page only through `el()`
+ * (text nodes and attributes), and links only through `githubHref` and
+ * `logHref`. Styles are set through the CSSOM, never a `style` attribute, which
+ * the console's CSP blocks. Nothing here approves or merges: approve, reply and
+ * every other action except Stop are links out to GitHub.
+ */
+import type { Factory, Run, RunState, WaitReasonKind } from "./api";
+import { append, el, githubHref, logHref, OUT_ATTRS, svg, type Child } from "./dom";
+import { duration, utcClock, type FeedState, type WaitingCard } from "./view";
+
+const MINUTE = 60_000;
+
+// ---- Formatting ------------------------------------------------------------
+
+/** An alarm's age: "4m", "5h", "2d". */
+export function age(since: string, now: number): string {
+  const minutes = Math.max(0, Math.floor((now - Date.parse(since)) / MINUTE));
+  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)}h`;
+  return `${Math.floor(minutes / (24 * 60))}d`;
+}
+
+/** "09:41:02", UTC: the time on a log step. */
+export function utcTime(at: string): string {
+  return new Date(Date.parse(at)).toISOString().slice(11, 19);
+}
+
+/** "$4.06". */
+export const usd = (value: number) => `$${value.toFixed(2)}`;
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** Sets CSS properties through the CSSOM, which the CSP allows. */
+function style(node: HTMLElement, props: Record<string, string>): void {
+  for (const [name, value] of Object.entries(props)) node.style.setProperty(name, value);
+}
+
+const pct = (fraction: number) => `${Math.round(Math.min(1, Math.max(0, fraction)) * 1000) / 10}%`;
+
+// ---- StatusGlyph -----------------------------------------------------------
+
+/** The glyph and color for each run state. `in review` shows the approval diamond. */
+export type Glyph = "running" | "queued" | "waiting" | "blocked" | "approval" | "failed" | "merged" | "stopped";
+
+export const GLYPH: Record<RunState, Glyph> = {
+  queued: "queued",
+  waiting: "waiting",
+  running: "running",
+  blocked: "blocked",
+  "in review": "approval",
+  merged: "merged",
+  failed: "failed",
+  stopped: "stopped",
+};
+
+function glyphSvg(glyph: Glyph): SVGElement {
+  const shape = (() => {
+    const fill = { fill: "currentColor" };
+    const ring = { fill: "none", stroke: "currentColor", "stroke-width": "1.5" };
+    switch (glyph) {
+      case "running":
+        return [svg("circle", { cx: 5, cy: 5, r: 4, ...fill })];
+      case "queued":
+      case "waiting":
+        return [svg("circle", { cx: 5, cy: 5, r: 3.5, ...ring })];
+      case "blocked":
+        return [svg("path", { d: "M5 .8 9.6 9.2H.4Z", ...fill })];
+      case "approval":
+        return [svg("path", { d: "M5 .3 9.7 5 5 9.7.3 5Z", ...fill })];
+      case "failed":
+        return [svg("rect", { x: 1, y: 1, width: 8, height: 8, ...fill })];
+      case "merged":
+        return [svg("circle", { cx: 5, cy: 5, r: 3.75, ...ring }), svg("circle", { cx: 5, cy: 5, r: 1.6, ...fill })];
+      case "stopped":
+        return [svg("rect", { x: 1.5, y: 1.5, width: 7, height: 7, ...ring })];
+    }
+  })();
+  return svg("svg", { viewBox: "0 0 10 10", "aria-hidden": "true" }, ...shape);
+}
+
+/**
+ * A run state as glyph and word. The word defaults to the state; a lost feed
+ * passes "running?".
+ */
+export function statusGlyph(state: RunState, word: string = state): HTMLElement {
+  const glyph = GLYPH[state];
+  return el("span", { class: `oc-status oc-status--${glyph}` }, glyphSvg(glyph), el("span", {}, word));
+}
+
+// ---- Key -------------------------------------------------------------------
+
+/**
+ * An outlined key that leaves the console for GitHub, with the CSS's trailing
+ * ↗. Null when the href isn't on GitHub (or, with `log`, isn't the run's log),
+ * so an unsafe link never renders.
+ */
+export function linkOut(
+  label: string,
+  href: string | null | undefined,
+  options: { chip?: boolean; log?: boolean } = {},
+): HTMLAnchorElement | null {
+  const safe = options.log ? logHref(href) : githubHref(href);
+  if (safe === null) return null;
+  const cls = `oc-key oc-key--out${options.chip ? " oc-key--chip" : ""}`;
+  return el("a", { class: cls, attrs: { href: safe, ...OUT_ATTRS } }, label);
+}
+
+/** A plain text link-out, as in run rows and the hover card: "PR ↗". */
+export function textLink(
+  label: string,
+  href: string | null | undefined,
+  options: { log?: boolean } = {},
+): HTMLAnchorElement | null {
+  const safe = options.log ? logHref(href) : githubHref(href);
+  if (safe === null) return null;
+  return el("a", { attrs: { href: safe, ...OUT_ATTRS } }, `${label} ↗`);
+}
+
+/** An in-console key: secondary, or the one primary key on a view. Never approve or merge. */
+export function key(label: string, options: { primary?: boolean; disabled?: boolean } = {}): HTMLButtonElement {
+  const cls = `oc-key${options.primary ? " oc-key--primary" : ""}`;
+  return el("button", { class: cls, attrs: { type: "button", disabled: options.disabled ?? false } }, label);
+}
+
+// ---- IssueToken ------------------------------------------------------------
+
+const TOKEN: Record<RunState, string> = {
+  queued: "oc-token",
+  waiting: "oc-token",
+  running: "oc-token oc-token--running",
+  blocked: "oc-token oc-token--blocked",
+  "in review": "oc-token oc-token--approval",
+  failed: "oc-token oc-token--failed",
+  merged: "oc-token oc-token--merged",
+  stopped: "oc-token oc-token--stopped",
+};
+
+export type WaitReason = { kind: WaitReasonKind; detail: string };
+
+/**
+ * The reason a waiting token shows on the line. Factory-wide reasons come
+ * first, since they're why nothing starts now; the rest go in the hover card.
+ */
+const REASON_ORDER: WaitReasonKind[] = ["paused", "spend", "blocker", "area_lock", "slot", "other"];
+
+export function primaryReason(reasons: WaitReason[]): WaitReason | null {
+  return [...reasons].sort((a, b) => REASON_ORDER.indexOf(a.kind) - REASON_ORDER.indexOf(b.kind))[0] ?? null;
+}
+
+/** "blocker #42", "lock area:orchestrator", "slot", "spend", "paused". */
+export function reasonBadge(reason: WaitReason): HTMLElement {
+  const issue = reason.detail.match(/#\d+/)?.[0];
+  const area = reason.detail.match(/area:[\w.-]+/)?.[0];
+  const text =
+    reason.kind === "blocker"
+      ? `blocker${issue ? ` ${issue}` : ""}`
+      : reason.kind === "area_lock"
+        ? `lock${area ? ` ${area}` : ""}`
+        : reason.kind;
+  const cls = reason.kind === "area_lock" ? "oc-reason oc-reason--lock" : "oc-reason";
+  return el("span", { class: cls, attrs: { title: reason.detail } }, text);
+}
+
+/** The issue number, treated by state. A link to the issue in Phase 1. */
+export function issueToken(issue: { number: number; url: string }, state: RunState): HTMLElement {
+  const href = githubHref(issue.url);
+  const text = `#${issue.number}`;
+  return href === null
+    ? el("span", { class: TOKEN[state] }, text)
+    : el("a", { class: TOKEN[state], attrs: { href, ...OUT_ATTRS } }, text);
+}
+
+/** What the hover card shows. Every field but the first five is optional data. */
+export type HoverIssue = {
+  number: number;
+  title: string;
+  url: string;
+  repo: string;
+  state: RunState;
+  elapsedMinutes: number | null;
+  milestone: string | null;
+  area: string | null;
+  holdsLock: boolean | null;
+  profile: string | null;
+  expectedTier: 1 | 2 | 3 | null;
+  budgetUsedPct: number | null;
+  reasons: WaitReason[];
+  blocks: number[];
+  prUrl: string | null;
+  logUrl: string | null;
+};
+
+/** A run's hover card data. Elapsed runs to `endedAt`, or to `now` while it runs. */
+export function runHover(run: Run, now: number, reasons: WaitReason[] = []): HoverIssue {
+  const end = run.endedAt === null ? now : Date.parse(run.endedAt);
+  return {
+    number: run.issue.number,
+    title: run.issue.title,
+    url: run.issue.url,
+    repo: run.repo,
+    state: run.state,
+    elapsedMinutes: (end - Date.parse(run.startedAt)) / MINUTE,
+    milestone: run.issue.milestone,
+    area: run.issue.area,
+    holdsLock: run.issue.holdsLock,
+    profile: run.profile,
+    expectedTier: run.issue.expectedTier,
+    budgetUsedPct: run.budgetUsedPct,
+    reasons,
+    blocks: run.issue.blocks,
+    prUrl: run.prUrl,
+    logUrl: run.logUrl,
+  };
+}
+
+/** A queued issue's hover card data, from `factory.queue`. */
+export function queuedHover(item: Factory["queue"][number]): HoverIssue {
+  return {
+    number: item.issue.number,
+    title: item.issue.title,
+    url: item.issue.url,
+    repo: item.repo,
+    state: "queued",
+    elapsedMinutes: null,
+    milestone: null,
+    area: null,
+    holdsLock: null,
+    profile: null,
+    expectedTier: null,
+    budgetUsedPct: null,
+    reasons: item.reasons,
+    blocks: [],
+    prUrl: null,
+    logUrl: null,
+  };
+}
+
+let hoverIds = 0;
+
+/** The hover card (`oc-hover`). The CSS shows it on hover or focus, on devices with hover. */
+export function issueHoverCard(h: HoverIssue, options: { id?: string; open?: boolean } = {}): HTMLElement {
+  const rows: Array<[string, string]> = [];
+  rows.push(["state", h.elapsedMinutes === null ? h.state : `${h.state} · ${duration(h.elapsedMinutes)}`]);
+  rows.push(["repo", h.repo]);
+  if (h.milestone) rows.push(["wave", h.milestone]);
+  if (h.area) {
+    const waitsOnLock = h.reasons.some((r) => r.kind === "area_lock");
+    rows.push(["area", h.holdsLock ? `${h.area} (holds lock)` : waitsOnLock ? `${h.area} (waits on lock)` : h.area]);
+  }
+  if (h.profile) rows.push(["profile", `run:${h.profile}`]);
+  if (h.expectedTier !== null) rows.push(["tier", `${h.expectedTier} expected`]);
+  if (h.budgetUsedPct !== null) rows.push(["budget", `${Math.round(h.budgetUsedPct)}% used`]);
+  if (h.reasons.length > 0) rows.push(["waits on", h.reasons.map((r) => r.detail).join(" · ")]);
+  if (h.blocks.length > 0) rows.push(["blocks", h.blocks.map((n) => `#${n}`).join(", ")]);
+
+  const grid = el("dl", { class: "oc-hover__grid" });
+  style(grid, { margin: "0" });
+  for (const [term, value] of rows) append(grid, el("dt", {}, term), el("dd", {}, value));
+
+  const links = [
+    textLink("issue", h.url),
+    textLink("PR", h.prUrl),
+    textLink("log", h.logUrl, { log: true }),
+  ].filter((a): a is HTMLAnchorElement => a !== null);
+  const foot = el("div", { class: "oc-hover__foot" });
+  links.forEach((a, i) => append(foot, i > 0 ? " · " : null, a));
+
+  return el(
+    "div",
+    {
+      class: `oc-hover${options.open ? " oc-hover--open" : ""}`,
+      attrs: { role: "tooltip", id: options.id ?? `oc-hover-${++hoverIds}` },
+    },
+    el("div", { class: "oc-hover__title" }, `#${h.number} ${h.title}`),
+    grid,
+    links.length > 0 ? foot : null,
+  );
+}
+
+/**
+ * A token with its hover card in `oc-tokenwrap`, plus the primary wait reason
+ * badge for a queued or waiting issue.
+ */
+export function issueTokenWithHover(h: HoverIssue, options: { open?: boolean } = {}): HTMLElement {
+  const card = issueHoverCard(h, options);
+  const token = issueToken(h, h.state);
+  token.setAttribute("aria-describedby", card.id);
+  const waiting = h.state === "queued" || h.state === "waiting";
+  const reason = waiting ? primaryReason(h.reasons) : null;
+  const wrap = el("span", { class: "oc-tokenwrap" }, token, card);
+  return reason ? el("span", {}, wrap, " ", reasonBadge(reason)) : wrap;
+}
+
+// ---- AlarmCard -------------------------------------------------------------
+
+export type Density = "full" | "compact" | "row";
+
+/**
+ * Where "Queue in GitHub" goes when the caller has nothing better: open issues
+ * labeled `agent:ready`, across the operator's repos.
+ */
+export const QUEUE_URL = "https://github.com/issues?q=is%3Aopen+is%3Aissue+label%3Aagent%3Aready";
+
+export type AlarmOptions = {
+  now: number;
+  density?: Density;
+  /** "Queue in GitHub" on paused cards. Must be on GitHub. */
+  queueUrl?: string;
+};
+
+function tag(text: string, kind: "caution" | "tier" | "failed"): HTMLElement {
+  const node = el("span", { class: kind === "tier" ? "oc-tag oc-tag--tier" : "oc-tag" }, text);
+  // The design's failed tag has no class of its own: the reference sets these two.
+  if (kind === "failed") style(node, { background: "var(--failed)", color: "var(--on-warning)" });
+  return node;
+}
+
+/** "2, because it adds a dependency" → tier 2 and "adds a dependency", as the reference card reads. */
+export function parseTierLine(line: string | null): { tier: number | null; reason: string | null } {
+  if (line === null) return { tier: null, reason: null };
+  const m = line.match(/^\s*\**(?:tier:?\**\s*)?([123])\b[,.]?\s*(?:because\s+)?(?:it\s+)?(.*)$/i);
+  if (!m) return { tier: null, reason: line.trim() || null };
+  return { tier: Number(m[1]), reason: m[2]?.trim() || null };
+}
+
+function card(
+  edge: "blocked" | "approval" | "alert",
+  density: Density,
+  parts: { head: Child[]; title: Child[]; meta: Child[]; actions: Array<HTMLElement | null> },
+): HTMLElement {
+  const cls = ["oc-alarm", `oc-alarm--${edge}`, density === "full" ? null : `oc-alarm--${density}`]
+    .filter(Boolean)
+    .join(" ");
+  const actions = parts.actions.filter((a): a is HTMLElement => a !== null);
+  return el(
+    "article",
+    { class: cls },
+    el("div", { class: "oc-alarm__head" }, ...parts.head),
+    el("div", { class: "oc-alarm__title" }, ...parts.title),
+    parts.meta.length > 0 ? el("div", { class: "oc-alarm__meta" }, ...parts.meta) : null,
+    actions.length > 0 ? el("div", { class: "oc-alarm__actions" }, ...actions) : null,
+  );
+}
+
+const kindLabel = (text: string) => el("span", { class: "oc-alarm__kind" }, text);
+const ageLabel = (since: string | null, now: number) =>
+  since === null ? null : el("span", { class: "oc-alarm__age" }, age(since, now));
+const dot = (parts: Array<string | null | false>) => parts.filter(Boolean).join(" · ");
+
+/**
+ * One thing that needs the operator. Blocked, approval and failed link out to
+ * GitHub; a paused queue links to the queue. No answer chips in Phase 1 and
+ * no acknowledge (console-phase-1.md, Gaps).
+ */
+export function alarmCard(c: WaitingCard, options: AlarmOptions): HTMLElement {
+  const { now, density = "full" } = options;
+  switch (c.kind) {
+    case "blocked": {
+      const { item } = c;
+      return card("blocked", density, {
+        head: [tag("BLOCKED", "caution"), kindLabel("needs your answer"), ageLabel(c.since, now)],
+        title: [item.question ?? item.issue.title],
+        meta: [el("b", {}, `#${item.issue.number}`), ` ${dot([item.issue.title, item.repo, item.issue.area])}`],
+        actions: [linkOut("Reply in GitHub", item.replyUrl ?? item.pr?.url ?? item.issue.url)],
+      });
+    }
+    case "approval": {
+      const { item } = c;
+      const { tier, reason } = parseTierLine(item.pr?.tierLine ?? null);
+      const pr = item.pr;
+      return card("approval", density, {
+        head: [tag(tier === null ? "TIER" : `TIER ${tier}`, "tier"), kindLabel("approval in GitHub"), ageLabel(c.since, now)],
+        title: [`#${item.issue.number} ${item.issue.title}`],
+        meta: [
+          dot([
+            reason,
+            pr ? `checks ${pr.checksPassed}/${pr.checksTotal}` : null,
+            pr && pr.tierFiles.length > 0 ? pr.tierFiles.join(", ") : null,
+          ]),
+        ],
+        actions: [
+          linkOut("Approve in GitHub", pr?.url),
+          density === "full" && pr ? textLink("Files", `${pr.url}/files`) : null,
+        ],
+      });
+    }
+    case "failed": {
+      const { item } = c;
+      return card("alert", density, {
+        head: [
+          tag("FAILED", "failed"),
+          kindLabel(item.runs !== null && item.runs > 1 ? "gate failed after escalation" : "gate failed"),
+          ageLabel(c.since, now),
+        ],
+        title: [`#${item.issue.number} ${item.issue.title}`],
+        meta: [
+          dot([
+            item.failedCheck ? `${item.failedCheck.name} failed` : null,
+            item.profile,
+            item.runs === null ? null : plural(item.runs, "run", "runs"),
+            item.costUsd === null ? null : usd(item.costUsd),
+          ]),
+        ],
+        actions: [linkOut("Check run", item.failedCheck?.url), linkOut("PR", item.pr?.url)],
+      });
+    }
+    case "queue-paused":
+      return card("blocked", density, {
+        head: [tag("QUEUE", "caution"), kindLabel("paused for spend")],
+        title: [`${plural(c.queued, "issue", "issues")} queued behind the daily limit`],
+        meta: [`raise the daily limit or wait for the reset at ${utcClock(c.resetsAt)} UTC`],
+        actions: [linkOut("Queue in GitHub", options.queueUrl ?? QUEUE_URL)],
+      });
+    case "paused": {
+      const kind =
+        c.reason === "spend"
+          ? "paused for spend"
+          : c.reason === "usage_limit"
+            ? "paused at the usage limit"
+            : c.by
+              ? `paused by @${c.by}`
+              : "paused by the operator";
+      const until = c.until === null ? "until resumed" : `until ${utcClock(c.until)} UTC`;
+      return card("blocked", density, {
+        head: [tag("QUEUE", "caution"), kindLabel(kind), ageLabel(c.since, now)],
+        title: [
+          c.reason === "spend"
+            ? `${plural(c.queued, "issue", "issues")} queued behind the daily limit`
+            : `${plural(c.queued, "issue", "issues")} queued while paused`,
+        ],
+        meta: [dot([c.note, until])],
+        actions: [linkOut("Queue in GitHub", options.queueUrl ?? QUEUE_URL)],
+      });
+    }
+  }
+}
+
+// ---- FeedStatus ------------------------------------------------------------
+
+/** "00:14": minutes and seconds since the last update. */
+export function sinceClock(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/**
+ * The header's feed chip. Live shows the last update's UTC time unless
+ * `clock` is false (the pager shows just "live").
+ */
+export function feedStatus(feed: FeedState, options: { clock?: boolean } = {}): HTMLElement {
+  const dotEl = el("span", { class: "oc-feed__dot" });
+  switch (feed.state) {
+    case "live":
+      return el(
+        "span",
+        { class: "oc-feed", attrs: { role: "status" } },
+        dotEl,
+        options.clock === false ? "live" : `live · ${utcClock(feed.lastFreshAt)}`,
+      );
+    case "connecting":
+      return el("span", { class: "oc-feed", attrs: { role: "status" } }, "connecting");
+    case "lost":
+      return el(
+        "span",
+        { class: "oc-feed oc-feed--lost", attrs: { role: "status" } },
+        dotEl,
+        "FEED LOST ",
+        el("b", {}, feed.sinceMs === null ? "--:--" : sinceClock(feed.sinceMs)),
+      );
+  }
+}
+
+// ---- LogStep ---------------------------------------------------------------
+
+export type LogStepData = {
+  /** ISO time, shown as UTC hh:mm:ss. */
+  at: string;
+  summary: string;
+  /** ✓, ✕, or … for a step still under way. */
+  result?: "ok" | "bad" | "pending" | null;
+  children?: string[];
+};
+
+/** Text with each upstream `[redacted]` as `oc-redacted`. Nothing is ever un-redacted. */
+export function redactedText(text: string): Child[] {
+  const out: Child[] = [];
+  text.split("[redacted]").forEach((part, i) => {
+    if (i > 0) out.push(el("span", { class: "oc-redacted" }, "[redacted]"));
+    if (part) out.push(part);
+  });
+  return out;
+}
+
+const muted = (node: HTMLElement) => {
+  style(node, { color: "var(--text-3)" });
+  return node;
+};
+
+/** One step: time, a ▸/▾ disclosure when it has children, the result, the summary. */
+export function logStep(step: LogStepData, options: { open?: boolean } = {}): HTMLElement {
+  const result =
+    step.result === "ok"
+      ? el("span", { class: "oc-log__ok" }, "✓")
+      : step.result === "bad"
+        ? el("span", { class: "oc-log__bad" }, "✕")
+        : step.result === "pending"
+          ? muted(el("span", {}, "…"))
+          : null;
+  const summary = el("span", {}, ...redactedText(step.summary));
+  if (step.result === "pending") muted(summary);
+
+  const children = step.children ?? [];
+  if (children.length === 0) {
+    return el("div", { class: "oc-log__step" }, el("span", { class: "oc-log__time" }, utcTime(step.at)), result, summary);
+  }
+
+  let open = options.open ?? false;
+  const body = el("div", { attrs: { hidden: !open } }, ...children.map((c) => el("div", {}, ...redactedText(c))));
+  style(body, { "padding-left": "8ch" });
+  const toggle = el("button", { attrs: { type: "button", "aria-expanded": String(open) } }, open ? "▾" : "▸");
+  style(toggle, { background: "none", border: "0", padding: "0", color: "inherit", font: "inherit", cursor: "pointer" });
+  toggle.addEventListener("click", () => {
+    open = !open;
+    toggle.textContent = open ? "▾" : "▸";
+    toggle.setAttribute("aria-expanded", String(open));
+    body.hidden = !open;
+  });
+  return el(
+    "div",
+    {},
+    el("div", { class: "oc-log__step" }, el("span", { class: "oc-log__time" }, utcTime(step.at)), toggle, result, summary),
+    body,
+  );
+}
+
+/** Steps in a display well. */
+export function logView(steps: LogStepData[]): HTMLElement {
+  return el("div", { class: "oc-well oc-log" }, ...steps.map((s) => logStep(s)));
+}
+
+const STOP_DONE = { requested: "", token_revoked: "installation token revoked", sandbox_torn_down: "sandbox torn down" };
+const STOP_NEXT = { requested: "", token_revoked: "revoking installation token", sandbox_torn_down: "tearing down sandbox" };
+const STOP_ORDER = ["requested", "token_revoked", "sandbox_torn_down"] as const;
+
+/**
+ * A stop's sequence log from the run's `stopSteps`: requested, token revoked,
+ * sandbox torn down. Until the run reports stopped, the next step shows as
+ * under way, and while the feed is lost it says it confirms when the feed returns.
+ */
+export function stopSequence(run: Run, options: { feedLost?: boolean } = {}): LogStepData[] {
+  const done = new Map(run.stopSteps.map((s) => [s.step, s.at]));
+  const steps: LogStepData[] = [];
+  let last: string | null = null;
+  for (const step of STOP_ORDER) {
+    const at = done.get(step);
+    if (at === undefined) continue;
+    last = at;
+    steps.push(
+      step === "requested"
+        ? { at, summary: run.stoppedBy ? `agent:stop added by @${run.stoppedBy}` : "stop requested" }
+        : { at, summary: STOP_DONE[step], result: "ok" },
+    );
+  }
+  const next = STOP_ORDER.find((s) => s !== "requested" && !done.has(s));
+  if (run.state !== "stopped" && last !== null && next !== undefined) {
+    const summary = STOP_NEXT[next] + (options.feedLost ? " · confirms when the feed returns" : "");
+    steps.push({ at: last, summary, result: "pending" });
+  }
+  return steps;
+}
+
+// ---- BulletBar -------------------------------------------------------------
+
+/** Fill colors: the zone or the run state's hue. Only these, so no data reaches CSS. */
+export type BulletZone = "running" | "waiting" | "blocked" | "approval" | "failed" | "merged" | "stopped";
+
+export type BulletOptions = {
+  /** The fill, 0 to 1 of the bar. */
+  value: number;
+  /** Where the safe band ends and the caution band ends, 0 to 1. Default: all safe. */
+  safe?: number;
+  caution?: number;
+  /** The white target tick, 0 to 1. */
+  target?: number | null;
+  /** Draw the red limit at the right end. */
+  limit?: boolean;
+  zone?: BulletZone;
+};
+
+/** Just the bar, as in the pager's spend strip. */
+export function bulletTrack(o: BulletOptions): HTMLElement {
+  const bar = el("div", { class: "oc-bullet__bar" });
+  style(bar, { "--safe": pct(o.safe ?? 1), "--caution": pct(o.caution ?? 1) });
+  const fill = el("div", { class: "oc-bullet__fill" });
+  style(fill, { "--v": pct(o.value), ...(o.zone ? { "--z": `var(--${o.zone})` } : {}) });
+  append(bar, fill);
+  if (o.target !== undefined && o.target !== null) {
+    const tick = el("div", { class: "oc-bullet__target" });
+    style(tick, { "--t": pct(o.target) });
+    append(bar, tick);
+  }
+  if (o.limit) append(bar, el("div", { class: "oc-bullet__limit" }));
+  return bar;
+}
+
+/** A label, the bar, and the value right-aligned: "#52 ███ $4.06". */
+export function bulletBar(label: string, valueText: string, o: BulletOptions): HTMLElement {
+  return el(
+    "div",
+    { class: "oc-bullet" },
+    el("span", {}, label),
+    bulletTrack(o),
+    el("span", { class: "oc-bullet__val" }, valueText),
+  );
+}
+
+// ---- Stop ------------------------------------------------------------------
+
+export type StopState =
+  | { kind: "idle" }
+  /** `progress` 0 to 1 of the 1.5 s hold. */
+  | { kind: "holding"; progress: number }
+  | { kind: "stopping" }
+  | { kind: "stopped" };
+
+/** The ring's circumference: r = 7. */
+const RING = 44;
+
+/**
+ * Stop's markup and ARIA state for one moment of the hold. Visual only: W1-7
+ * wires the hold and the stop route, and renders again on each change.
+ */
+export function stopControl(issue: number, state: StopState, options: { large?: boolean } = {}): HTMLButtonElement {
+  const progress = state.kind === "idle" ? 0 : state.kind === "holding" ? Math.min(1, Math.max(0, state.progress)) : 1;
+  const percent = Math.round(progress * 100);
+  const ring = svg(
+    "svg",
+    { class: "oc-stop__ring", viewBox: "0 0 18 18", "aria-hidden": "true" },
+    svg("circle", { class: "track", cx: 9, cy: 9, r: 7 }),
+    svg("circle", {
+      class: "fill",
+      cx: 9,
+      cy: 9,
+      r: 7,
+      "stroke-dasharray": `${Math.round(RING * progress * 10) / 10} ${RING}`,
+    }),
+    svg("rect", { class: "glyph", x: 6, y: 6, width: 6, height: 6, rx: 1 }),
+  );
+
+  const view = {
+    idle: { label: "Hold to stop", aria: `Hold to stop run ${issue}`, cls: "" },
+    holding: { label: `Keep holding · ${percent}%`, aria: `Keep holding to stop run ${issue}, ${percent}%`, cls: "" },
+    stopping: { label: "Stopping…", aria: `Stopping run ${issue}`, cls: " oc-stop--stopping" },
+    stopped: { label: "Stopped", aria: `Run ${issue} stopped`, cls: " oc-stop--stopped" },
+  }[state.kind];
+
+  const busy = state.kind === "stopping" || state.kind === "stopped";
+  return el(
+    "button",
+    {
+      class: `oc-stop${view.cls}${options.large ? " oc-stop--lg" : ""}`,
+      attrs: {
+        type: "button",
+        "aria-label": view.aria,
+        "aria-busy": state.kind === "stopping" ? "true" : null,
+        "data-state": state.kind,
+        disabled: busy,
+      },
+    },
+    ring,
+    view.label,
+  );
+}
+
+/** What a live region announces on each change; nothing for idle and holding. */
+export function stopAnnouncement(issue: number, state: StopState): string | null {
+  return state.kind === "stopping" ? `Stopping run ${issue}` : state.kind === "stopped" ? `Run ${issue} stopped` : null;
+}
