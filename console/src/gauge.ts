@@ -369,9 +369,13 @@ export function runwayFace(view: SpendView): SVGElement {
   );
 
   // The crossing: where the projection meets the limit, or where spend did.
+  // A pause with no spend-pause time draws no crossing: any time would be invented.
+  const pausedAt = view.pausedAt ? Date.parse(view.pausedAt) : NaN;
   const crossing =
     view.runway.kind === "paused"
-      ? { at: view.pausedAt ? Date.parse(view.pausedAt) : view.asOf, word: "PAUSED" }
+      ? Number.isFinite(pausedAt)
+        ? { at: pausedAt, word: "PAUSED" }
+        : null
       : view.runway.kind === "pauses" && view.runway.at <= reset
         ? { at: view.runway.at, word: "PAUSES" }
         : null;

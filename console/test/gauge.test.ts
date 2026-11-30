@@ -221,6 +221,24 @@ describe("runway face", () => {
     expect(attr(face, ".oc-gauge__readout", "fill")).toBe("var(--failed)");
   });
 
+  it("paused with no spend pause on the feed: no crossing and no invented time", () => {
+    const missing = runwayFace(
+      view("paused-spend", (f) => {
+        f.pause = null;
+      }),
+    );
+    expect(missing.querySelector(".oc-gauge__crossing")).toBeNull();
+    expect(missing.querySelector(".oc-gauge__crossing-label")).toBeNull();
+    expect(missing.getAttribute("aria-label")).toBe("Spend reached the $75 limit; paused until 24:00 UTC");
+    const operator = runwayFace(
+      view("paused-spend", (f) => {
+        f.pause = { ...f.pause!, reason: "operator" };
+      }),
+    );
+    expect(operator.querySelector(".oc-gauge__crossing")).toBeNull();
+    expect(operator.querySelector(".oc-gauge__crossing-label")).toBeNull();
+  });
+
   it("keeps today's line at or under spend now, and on the hours", () => {
     const points = todayPoints(working());
     expect(points[0]).toEqual([Date.parse("2026-11-24T00:00:00Z"), 0]);
