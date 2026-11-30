@@ -224,16 +224,21 @@ export function costView(runs: Runs, factory: Factory): CostView {
     .sort((a, b) => b.costUsd - a.costUsd || a.i - b.i)
     .map(({ run, costUsd }) => ({ run, costUsd }));
 
-  const cents = (usd: number) => Math.round(usd * 100);
-  const totalCents = today.reduce((sum, r) => sum + cents(r.costUsd), 0);
+  // Sum the exact costs and round once: rounding each run first adds up past
+  // the tolerance when Claude Code reports fractions of a cent.
+  const sum = (rs: Array<{ costUsd: number }>) => rs.reduce((total, r) => total + r.costUsd, 0);
+  const toCents = (usd: number) => Math.round(usd * 100) / 100;
+  const totalUsd = sum(today);
   const rest = today.slice(TOP_RUNS);
+  // The epsilon keeps float noise (0.1 + 0.2) from tipping an exact one-cent gap over.
+  const gapCents = Math.abs(totalUsd - factory.spend.todayUsd) * 100;
   return {
     runs: today,
     top: today.slice(0, TOP_RUNS),
-    more: { count: rest.length, usd: rest.reduce((sum, r) => sum + cents(r.costUsd), 0) / 100 },
-    runsTotalUsd: totalCents / 100,
+    more: { count: rest.length, usd: toCents(sum(rest)) },
+    runsTotalUsd: toCents(totalUsd),
     todayUsd: factory.spend.todayUsd,
-    mismatch: Math.abs(totalCents - cents(factory.spend.todayUsd)) > COST_TOLERANCE_CENTS,
+    mismatch: gapCents > COST_TOLERANCE_CENTS + 1e-6,
   };
 }
 

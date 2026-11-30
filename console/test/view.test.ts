@@ -315,6 +315,18 @@ describe("cost by run today", () => {
     expect(view.todayUsd).toBe(41.22);
   });
 
+  it("sums fractions of a cent before rounding", () => {
+    const { runs, factory } = fixture("working");
+    // Six runs at $1.004 make $6.024. Rounding each first would give $6.00.
+    runs.runs = runs.runs.slice(0, 6).map((run) => ({ ...run, costUsd: 1.004 }));
+    factory.spend.todayUsd = 6.02;
+    const view = costView(runs, factory);
+    expect(view.mismatch).toBe(false);
+    expect(view.runsTotalUsd).toBe(6.02);
+    expect(view.more.count).toBe(2);
+    expect(view.more.usd).toBe(2.01);
+  });
+
   it("leaves out runs that started before the UTC day", () => {
     const { runs, factory } = fixture("working");
     runs.runs[runs.runs.length - 1]!.startedAt = "2026-11-23T23:50:00Z";
