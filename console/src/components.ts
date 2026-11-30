@@ -321,10 +321,10 @@ function tag(text: string, kind: "caution" | "tier" | "failed"): HTMLElement {
   return node;
 }
 
-/** "2, because it adds a dependency" → tier 2, "adds a dependency". */
+/** "2, because it adds a dependency" → tier 2 and "adds a dependency", as the reference card reads. */
 export function parseTierLine(line: string | null): { tier: number | null; reason: string | null } {
   if (line === null) return { tier: null, reason: null };
-  const m = line.match(/^\s*\**(?:tier:?\**\s*)?([123])\b[,.]?\s*(?:because\s+)?(.*)$/i);
+  const m = line.match(/^\s*\**(?:tier:?\**\s*)?([123])\b[,.]?\s*(?:because\s+)?(?:it\s+)?(.*)$/i);
   if (!m) return { tier: null, reason: line.trim() || null };
   return { tier: Number(m[1]), reason: m[2]?.trim() || null };
 }
