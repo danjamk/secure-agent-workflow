@@ -135,6 +135,10 @@ export type SpendView = {
   cautionUsd: number;
   zone: SpendZone;
   resetsAt: string;
+  /** When the data was generated, in ms: where today's line ends and the projection starts. */
+  asOf: number;
+  /** When the queue paused for spend (`pause.since`), or null when it isn't paused for spend. */
+  pausedAt: string | null;
   /** Spend in the last full UTC hour before `generatedAt`, or null without one today. */
   burnUsdPerHour: number | null;
   /** Spend at `resetsAt` at the current burn rate, or null without a burn rate. */
@@ -194,7 +198,22 @@ export function spendView(factory: Factory, now: number): SpendView {
     return t >= start && t < reset;
   });
 
-  return { todayUsd, limitUsd, cautionUsd, zone, resetsAt, burnUsdPerHour, forecastUsd, runway, runwayLine, hourly };
+  const pausedAt = factory.pause?.reason === "spend" ? factory.pause.since : null;
+
+  return {
+    todayUsd,
+    limitUsd,
+    cautionUsd,
+    zone,
+    resetsAt,
+    asOf,
+    pausedAt,
+    burnUsdPerHour,
+    forecastUsd,
+    runway,
+    runwayLine,
+    hourly,
+  };
 }
 
 // ---- Cost by run today -----------------------------------------------------
