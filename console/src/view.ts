@@ -1,0 +1,294 @@
+/**
+ * The Phase 1 view model (W1-2): pure functions from the three route responses
+ * to what each section of `console/design/screens/phase-1.md` shows. Nothing
+ * here touches the DOM, the network or the clock: the caller passes `now`.
+ *
+ * The spend day is the UTC day, because the coordinator totals and resets spend
+ * per UTC day (ADR-005). Every forecast runs to `spend.resetsAt`, never to the
+ * viewer's local midnight, and every clock time here is UTC.
+ */
+import type { Factory, Pause, Run, Runs, Waiting, WaitingItem } from "./api";
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/** Spend at or above this share of the limit shows caution. */
+export const CAUTION_SHARE = 0.8;
+/** Live until this long passes without a successful fetch. */
+export const FETCH_TIMEOUT_MS = 30_000;
+/** Live until the data's `generatedAt` is older than this. */
+export const STALE_AFTER_MS = 3 * MINUTE;
+/** The cost check's tolerance, in cents. */
+export const COST_TOLERANCE_CENTS = 1;
+/** Cost by run today shows this many bars, then "+ N more". */
+export const TOP_RUNS = 4;
+
+// ---- Formatting ------------------------------------------------------------
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** "19:37": the UTC clock time, rounded to the nearest minute. */
+export function utcClock(at: string | number): string {
+  const ms = Math.round((typeof at === "number" ? at : Date.parse(at)) / MINUTE) * MINUTE;
+  const d = new Date(ms);
+  return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+}
+
+/** "5h 17m", "17m", "0m". */
+export function duration(minutes: number): string {
+  const m = Math.max(0, Math.round(minutes));
+  const h = Math.floor(m / 60);
+  return h > 0 ? `${h}h ${m % 60}m` : `${m}m`;
+}
+
+/** The start of the spend day: the reset is the next UTC midnight, so 24 hours before it. */
+export function dayStart(resetsAt: string): number {
+  return Date.parse(resetsAt) - DAY;
+}
+
+// ---- Waiting on you --------------------------------------------------------
+
+export type WaitingCard =
+  | { kind: "blocked" | "approval" | "failed"; since: string; item: WaitingItem }
+  /** `spend.paused` with issues queued behind the limit, and no `pause` to explain it. */
+  | { kind: "queue-paused"; since: null; queued: number; resetsAt: string }
+  /** The factory's `pause`: why nothing new starts. */
+  | {
+      kind: "paused";
+      reason: NonNullable<Pause>["reason"];
+      since: string;
+      until: string | null;
+      note: string | null;
+      by: string | null;
+      /** Issues waiting to start while paused: behind the limit for `spend`, else the whole queue. */
+      queued: number;
+    };
+
+export type WaitingView = {
+  count: number;
+  /** Factory-wide items first, then blocked, approval, failed; oldest first within each. */
+  cards: WaitingCard[];
+  /** For the empty state's line ("… 9 merged today."). */
+  mergedToday: number;
+};
+
+const KIND_ORDER = { blocked: 0, approval: 1, failed: 2 } as const;
+
+export function waitingView(waiting: Waiting, factory: Factory): WaitingView {
+  const items = waiting.items
+    .map((item, i) => ({ item, i }))
+    .sort(
+      (a, b) =>
+        KIND_ORDER[a.item.kind] - KIND_ORDER[b.item.kind] ||
+        Date.parse(a.item.since) - Date.parse(b.item.since) ||
+        a.i - b.i,
+    )
+    .map(({ item }): WaitingCard => ({ kind: item.kind, since: item.since, item }));
+
+  const cards: WaitingCard[] = [];
+  const { pause, spend } = factory;
+  if (pause) {
+    cards.push({
+      kind: "paused",
+      reason: pause.reason,
+      since: pause.since,
+      until: pause.until,
+      note: pause.note,
+      by: pause.by,
+      queued: pause.reason === "spend" ? factory.queuedBehindSpend : factory.queued,
+    });
+  } else if (spend.paused && factory.queuedBehindSpend > 0) {
+    cards.push({ kind: "queue-paused", since: null, queued: factory.queuedBehindSpend, resetsAt: spend.resetsAt });
+  }
+  cards.push(...items);
+  return { count: cards.length, cards, mergedToday: factory.mergedToday };
+}
+
+// ---- Runs ------------------------------------------------------------------
+
+/** Newest first by start time; runs that started together keep the feed's order. */
+export function runsView(runs: Runs): Run[] {
+  return runs.runs
+    .map((run, i) => ({ run, i }))
+    .sort((a, b) => Date.parse(b.run.startedAt) - Date.parse(a.run.startedAt) || a.i - b.i)
+    .map(({ run }) => run);
+}
+
+// ---- Spend today -----------------------------------------------------------
+
+export type SpendZone = "safe" | "caution" | "limit";
+
+export type Runway =
+  /** The queue is paused for spend until the reset. */
+  | { kind: "paused"; resetsAt: string }
+  /** The forecast passes the limit: the queue pauses at `at`, `minutesLeft` from now. */
+  | { kind: "pauses"; at: number; minutesLeft: number }
+  /** At the current rate spend stays within the limit until the reset. */
+  | { kind: "within" }
+  /** No full hour of spend today yet, so no burn rate. */
+  | { kind: "unknown" };
+
+export type SpendView = {
+  todayUsd: number;
+  limitUsd: number;
+  cautionUsd: number;
+  zone: SpendZone;
+  resetsAt: string;
+  /** Spend in the last full UTC hour before `generatedAt`, or null without one today. */
+  burnUsdPerHour: number | null;
+  /** Spend at `resetsAt` at the current burn rate, or null without a burn rate. */
+  forecastUsd: number | null;
+  runway: Runway;
+  /** "pauses 19:37 · 5h 17m", "within limit today", "paused · resets 00:00". */
+  runwayLine: string;
+  /** Today's hourly series, for the Runway face. */
+  hourly: Array<{ hour: string; usd: number }>;
+};
+
+/**
+ * The burn rate is the spend in the last full hour before the data was
+ * generated: at 14:20, the 13:00 hour. A feed lists hours with spend, so a
+ * missing hour inside today is $0. Before 01:00 there's no full hour today.
+ */
+function burnRate(factory: Factory): number | null {
+  const { hourly, resetsAt } = factory.spend;
+  if (hourly === null) return null;
+  const hour = Math.floor(Date.parse(factory.generatedAt) / HOUR) * HOUR - HOUR;
+  if (hour < dayStart(resetsAt)) return null;
+  return hourly.find((h) => Date.parse(h.hour) === hour)?.usd ?? 0;
+}
+
+export function spendView(factory: Factory, now: number): SpendView {
+  const { todayUsd, limitUsd, paused, resetsAt } = factory.spend;
+  const cautionUsd = limitUsd * CAUTION_SHARE;
+  const zone: SpendZone = paused || todayUsd >= limitUsd ? "limit" : todayUsd >= cautionUsd ? "caution" : "safe";
+
+  const asOf = Date.parse(factory.generatedAt);
+  const reset = Date.parse(resetsAt);
+  const burnUsdPerHour = burnRate(factory);
+  const forecastUsd =
+    burnUsdPerHour === null ? null : todayUsd + (burnUsdPerHour * Math.max(0, reset - asOf)) / HOUR;
+
+  let runway: Runway;
+  if (paused) runway = { kind: "paused", resetsAt };
+  else if (burnUsdPerHour === null || forecastUsd === null) runway = { kind: "unknown" };
+  else if (todayUsd >= limitUsd) runway = { kind: "pauses", at: asOf, minutesLeft: 0 };
+  else if (forecastUsd > limitUsd) {
+    const at = asOf + ((limitUsd - todayUsd) / burnUsdPerHour) * HOUR;
+    runway = { kind: "pauses", at, minutesLeft: Math.max(0, Math.round((at - now) / MINUTE)) };
+  } else runway = { kind: "within" };
+
+  const runwayLine =
+    runway.kind === "paused"
+      ? `paused · resets ${utcClock(resetsAt)}`
+      : runway.kind === "pauses"
+        ? `pauses ${utcClock(runway.at)} · ${duration(runway.minutesLeft)}`
+        : runway.kind === "within"
+          ? "within limit today"
+          : "no burn rate yet";
+
+  const start = dayStart(resetsAt);
+  const hourly = (factory.spend.hourly ?? []).filter((h) => {
+    const t = Date.parse(h.hour);
+    return t >= start && t < reset;
+  });
+
+  return { todayUsd, limitUsd, cautionUsd, zone, resetsAt, burnUsdPerHour, forecastUsd, runway, runwayLine, hourly };
+}
+
+// ---- Cost by run today -----------------------------------------------------
+
+export type CostView = {
+  /** Today's runs with a cost, most expensive first. */
+  runs: Array<{ run: Run; costUsd: number }>;
+  top: Array<{ run: Run; costUsd: number }>;
+  /** "+ N more · $X total": the runs past the top four, and their total. */
+  more: { count: number; usd: number };
+  runsTotalUsd: number;
+  todayUsd: number;
+  /** True when the runs' costs and `todayUsd` differ by more than a cent. Show both. */
+  mismatch: boolean;
+};
+
+/** A run counts toward today when it started in the current UTC day. */
+export function costView(runs: Runs, factory: Factory): CostView {
+  const start = dayStart(factory.spend.resetsAt);
+  const end = Date.parse(factory.spend.resetsAt);
+  const today = runs.runs
+    .filter((run) => {
+      const t = Date.parse(run.startedAt);
+      return t >= start && t < end && run.costUsd !== null;
+    })
+    .map((run, i) => ({ run, costUsd: run.costUsd ?? 0, i }))
+    .sort((a, b) => b.costUsd - a.costUsd || a.i - b.i)
+    .map(({ run, costUsd }) => ({ run, costUsd }));
+
+  // Sum the exact costs and round once: rounding each run first adds up past
+  // the tolerance when Claude Code reports fractions of a cent.
+  const sum = (rs: Array<{ costUsd: number }>) => rs.reduce((total, r) => total + r.costUsd, 0);
+  const toCents = (usd: number) => Math.round(usd * 100) / 100;
+  const totalUsd = sum(today);
+  const rest = today.slice(TOP_RUNS);
+  // The epsilon keeps float noise (0.1 + 0.2) from tipping an exact one-cent gap over.
+  const gapCents = Math.abs(totalUsd - factory.spend.todayUsd) * 100;
+  return {
+    runs: today,
+    top: today.slice(0, TOP_RUNS),
+    more: { count: rest.length, usd: toCents(sum(rest)) },
+    runsTotalUsd: toCents(totalUsd),
+    todayUsd: factory.spend.todayUsd,
+    mismatch: gapCents > COST_TOLERANCE_CENTS + 1e-6,
+  };
+}
+
+// ---- Feed state ------------------------------------------------------------
+
+export type FeedInput = {
+  now: number;
+  /** When the console started polling. */
+  startedAt: number;
+  /** When the last fetch of all three routes succeeded, or null before the first. */
+  lastSuccessAt: number | null;
+  /** The `generatedAt` of each route's latest response. The oldest decides. */
+  generatedAt: string[];
+};
+
+export type FeedState =
+  | { state: "connecting" }
+  | { state: "live"; lastFreshAt: number }
+  | {
+      state: "lost";
+      /** `fetch`: no successful fetch for 30 s. `stale`: the data itself is over 3 minutes old. */
+      why: "fetch" | "stale";
+      /** When the data shown was fresh, or null if nothing ever arrived. */
+      lastFreshAt: number | null;
+      /** Time since then, for the chip ("FEED LOST 00:14"). */
+      sinceMs: number | null;
+    };
+
+/**
+ * Live until 30 seconds pass without a successful fetch, or until the data's
+ * `generatedAt` is more than 3 minutes old. A stopped dispatcher on the
+ * snapshot feed leaves its last files in place, so fetches keep succeeding and
+ * a stale `generatedAt` is the only sign (ADR-012).
+ */
+export function feedState({ now, startedAt, lastSuccessAt, generatedAt }: FeedInput): FeedState {
+  if (lastSuccessAt === null || generatedAt.length === 0) {
+    return now - startedAt >= FETCH_TIMEOUT_MS
+      ? { state: "lost", why: "fetch", lastFreshAt: null, sinceMs: null }
+      : { state: "connecting" };
+  }
+  const generated = Math.min(...generatedAt.map((t) => Date.parse(t)));
+  // The data can't be fresher than when it was generated or when it arrived.
+  const lastFreshAt = Math.min(generated, lastSuccessAt);
+  const lost = (why: "fetch" | "stale"): FeedState => ({
+    state: "lost",
+    why,
+    lastFreshAt,
+    sinceMs: Math.max(0, now - lastFreshAt),
+  });
+  if (now - generated > STALE_AFTER_MS) return lost("stale");
+  if (now - lastSuccessAt >= FETCH_TIMEOUT_MS) return lost("fetch");
+  return { state: "live", lastFreshAt };
+}
