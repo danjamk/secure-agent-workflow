@@ -1,0 +1,469 @@
+// @vitest-environment happy-dom
+// The app shell and the control room (W1-5), rendered in happy-dom against the
+// route contract's fixtures (W1-1).
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { checkFactory, checkRuns, checkWaiting, type Fetch, type Run } from "../src/api";
+import {
+  bannerRow,
+  PAGER_QUERY,
+  REFRESH_MS,
+  renderDesktop,
+  renderPager,
+  RUN_ROWS,
+  shortProfile,
+  startApp,
+  wireHoverCards,
+  type Snapshot,
+} from "../src/app";
+import { costView, feedState, runsView, waitingView, type FeedState } from "../src/view";
+
+type Raw = { waiting: unknown; runs: unknown; factory: unknown };
+
+const raw = import.meta.glob<Raw>("./fixtures/*.json", { eager: true, import: "default" });
+const NAMES = ["working", "healthy", "paused-spend", "paused-operator", "stopping", "stopped"];
+
+function rawFixture(name: string): Raw {
+  const f = raw[`./fixtures/${name}.json`];
+  if (!f) throw new Error(`no fixture ${name}`);
+  return JSON.parse(JSON.stringify(f)) as Raw;
+}
+
+function fixture(name: string): Snapshot {
+  const f = rawFixture(name);
+  return { waiting: checkWaiting(f.waiting, ""), runs: checkRuns(f.runs, ""), factory: checkFactory(f.factory, "") };
+}
+
+const generated = (s: Snapshot) => Date.parse(s.factory.generatedAt);
+
+function live(s: Snapshot): { feed: FeedState; now: number } {
+  const now = generated(s) + 5_000;
+  return { now, feed: feedState({ now, startedAt: now - 10_000, lastSuccessAt: now, generatedAt: [s.factory.generatedAt] }) };
+}
+
+function lost(s: Snapshot): { feed: FeedState; now: number } {
+  const lastSuccessAt = generated(s) + 1_000;
+  const now = lastSuccessAt + 31_000;
+  return { now, feed: feedState({ now, startedAt: generated(s), lastSuccessAt, generatedAt: [s.factory.generatedAt] }) };
+}
+
+function desktop(name: string, state: "live" | "lost" = "live"): { s: Snapshot; page: HTMLElement } {
+  const s = fixture(name);
+  const { feed, now } = state === "live" ? live(s) : lost(s);
+  const page = renderDesktop(s, feed, now);
+  document.body.replaceChildren(page);
+  return { s, page };
+}
+
+const text = (node: Element | null | undefined) => node?.textContent ?? "";
+const q = (page: Element, selector: string) => page.querySelector<HTMLElement>(selector);
+const runRows = (page: Element) => [...page.querySelectorAll<HTMLElement>('[data-section="runs"] [data-run]')];
+const row = (page: Element, issue: number) => runRows(page).find((r) => text(r.querySelector(".oc-token")) === `#${issue}`)!;
+/** The dial's readout: the gauge's own text, not a run's cost. */
+const gaugeText = (page: Element) => text(q(page, '[data-section="spend"] .oc-gauge'));
+
+describe("the control room with each fixture", () => {
+  for (const name of NAMES) {
+    it(`renders ${name}`, () => {
+      const { s, page } = desktop(name);
+      expect(page.dataset.layout).toBe("desktop");
+      expect(text(q(page, "header"))).toContain("Operator console");
+      expect(text(q(page, "header"))).toContain(`@${s.factory.operator.login}`);
+      expect(text(q(page, "header"))).toContain(`slots ${s.factory.slots.used}/${s.factory.slots.cap}`);
+      expect(text(q(page, "header"))).toContain(`merged today ${s.factory.mergedToday}`);
+      expect(text(q(page, "header .oc-feed"))).toMatch(/^live · \d\d:\d\d$/);
+
+      const view = waitingView(s.waiting, s.factory);
+      expect(page.querySelectorAll('[data-section="waiting"] .oc-alarm')).toHaveLength(view.count);
+      expect(runRows(page)).toHaveLength(Math.min(RUN_ROWS, s.runs.runs.length));
+      expect(gaugeText(page)).toContain(`$${s.factory.spend.todayUsd.toFixed(2)}`);
+      // Never approve or merge in the console: no buttons but Stop and the gauge's face toggle.
+      for (const b of page.querySelectorAll("button")) {
+        expect(b.classList.contains("oc-stop") || b.classList.contains("oc-seg__key") || b.closest(".oc-log") !== null).toBe(true);
+        expect(text(b)).not.toMatch(/approve|merge/i);
+      }
+      // Every link leaves for GitHub or is the run's log, relative to the page.
+      for (const a of page.querySelectorAll("a")) expect(a.getAttribute("href")).toMatch(/^(https:\/\/github\.com\/|api\/)/);
+    });
+  }
+});
+
+describe("the working fixture", () => {
+  it("shows 3 waiting items, 7 runs and $41.20 on the gauge", () => {
+    const { page } = desktop("working");
+    expect(page.querySelectorAll('[data-section="waiting"] .oc-alarm')).toHaveLength(3);
+    expect(text(q(page, '[data-part="waiting-count"]'))).toBe("3");
+    expect(runRows(page)).toHaveLength(7);
+    expect(gaugeText(page)).toContain("$41.20");
+  });
+
+  it("puts the scope, slots, merged today, feed and login in the header", () => {
+    const { page } = desktop("working");
+    const head = text(q(page, "header"));
+    expect(text(q(page, '[data-part="scope"]'))).toBe("3 REPOS · 1 WAVE ACTIVE");
+    expect(head).toContain("slots 2/3");
+    expect(head).toContain("merged today 2");
+    expect(text(q(page, "header .oc-feed"))).toBe("live · 14:20");
+    expect(head).toContain("@danjamk");
+  });
+
+  it("has no banner row while live and dispatching", () => {
+    const { page } = desktop("working");
+    expect(q(page, '[data-part="banner"]')).toBeNull();
+  });
+
+  it("orders waiting blocked, approval, failed", () => {
+    const { page } = desktop("working");
+    const heads = [...page.querySelectorAll('[data-section="waiting"] .oc-tag')].map(text);
+    expect(heads).toEqual(["BLOCKED", "TIER 2", "FAILED"]);
+  });
+
+  it("lists runs newest first, running rows 52px and tinted, others 44px", () => {
+    const { s, page } = desktop("working");
+    expect(runRows(page).map((r) => r.dataset.run)).toEqual(runsView(s.runs).map((r) => r.id));
+    for (const r of runRows(page)) {
+      const running = r.dataset.state === "running";
+      expect(r.style.getPropertyValue("height")).toBe(running ? "52px" : "44px");
+      expect(r.style.getPropertyValue("background") !== "").toBe(running);
+    }
+  });
+
+  it("fills every column of a running row", () => {
+    const { page } = desktop("working");
+    const r = row(page, 42);
+    const cells = [...r.children].map(text);
+    expect(cells[0]).toBe("running");
+    expect(cells[1]).toContain("#42");
+    expect(cells[2]).toBe("Snapshot the run profile at dispatch");
+    expect(cells[3]).toBe("18m");
+    expect(cells[4]).toBe("standard-med · sonnet-4.5");
+    expect(cells[5]).toBe("$7.18");
+    expect(cells[6]).toBe("PR ↗Log ↗");
+    expect(r.querySelector(".oc-stop")?.getAttribute("aria-label")).toBe("Hold to stop run 42");
+  });
+
+  it('marks an escalated run "▲ escalated" after its title', () => {
+    const { page } = desktop("working");
+    expect(text(row(page, 50).querySelector('[data-part="escalated"]'))).toBe("▲ escalated");
+    expect(row(page, 42).querySelector('[data-part="escalated"]')).toBeNull();
+  });
+
+  it("links a run without a PR to its issue", () => {
+    const { page } = desktop("working");
+    const links = [...row(page, 48).children[6]!.querySelectorAll("a")].map(text);
+    expect(links).toEqual(["Issue ↗", "Log ↗"]);
+  });
+
+  it("has Stop on running rows only", () => {
+    const { page } = desktop("working");
+    for (const r of runRows(page)) expect(r.querySelector(".oc-stop") !== null).toBe(r.dataset.state === "running");
+  });
+
+  it("shows the top four costs by run, then the rest, adding up to the gauge", () => {
+    const { s, page } = desktop("working");
+    const panel = q(page, '[data-part="by-run"]')!;
+    const costs = costView(s.runs, s.factory);
+    expect(panel.querySelectorAll(".oc-bullet")).toHaveLength(4);
+    expect(text(panel)).toContain(`+ ${costs.more.count} more · $${costs.more.usd.toFixed(2)} total`);
+    expect(q(page, '[data-part="cost-mismatch"]')).toBeNull();
+  });
+
+  it("summarizes the last 24 hours under the table", () => {
+    const { page } = desktop("working");
+    expect(text(q(page, '[data-section="runs"]'))).toContain("2 merged · 1 failed · 0 stopped in the last 24 h.");
+  });
+});
+
+describe("the runs table's cutoff", () => {
+  it('links the runs past the cutoff as "N more today"', () => {
+    const s = fixture("working");
+    const base = s.runs.runs.find((r) => r.state === "merged")!;
+    const extra: Run[] = Array.from({ length: 9 }, (_, i) => ({
+      ...base,
+      id: `extra-${i}`,
+      issue: { ...base.issue, number: 100 + i },
+      startedAt: `2026-11-24T0${i}:00:00Z`,
+      endedAt: `2026-11-24T0${i}:30:00Z`,
+      costUsd: 0,
+    }));
+    s.runs.runs.push(...extra);
+    const { feed, now } = live(s);
+    const page = renderDesktop(s, feed, now);
+    expect(runRows(page)).toHaveLength(RUN_ROWS);
+    const more = [...page.querySelectorAll('[data-section="runs"] a')].find((a) => text(a).includes("more"));
+    expect(text(more)).toBe("6 more today ↗");
+    expect(more?.getAttribute("href")).toMatch(/^https:\/\/github\.com\//);
+  });
+
+  it("has no more link within the cutoff", () => {
+    const { page } = desktop("working");
+    expect([...page.querySelectorAll('[data-section="runs"] a')].some((a) => text(a).includes("more"))).toBe(false);
+  });
+});
+
+describe("states", () => {
+  it("shows the healthy state's empty well", () => {
+    const { s, page } = desktop("healthy");
+    expect(text(q(page, '[data-part="waiting-empty"]'))).toContain("Line running normally");
+    expect(text(q(page, '[data-part="waiting-empty"]'))).toContain(`${s.factory.mergedToday} merged today.`);
+  });
+
+  it("puts the queue paused for spend in the banner row", () => {
+    const { page } = desktop("paused-spend");
+    const banner = q(page, '[data-part="banner"]')!;
+    expect(text(banner.querySelector(".oc-lamp"))).toBe("▲ QUEUEpaused for spend");
+    expect(text(banner)).toContain("Daily limit of $75 reached");
+    expect(text(banner)).toContain("until the reset at 00:00 UTC");
+    expect(text(q(page, ".oc-gauge__pause"))).toBe("paused · resets 00:00");
+  });
+
+  it("shows a stopping run's log and a disabled Stop", () => {
+    const { page } = desktop("stopping");
+    const r = row(page, 42);
+    const stop = r.querySelector<HTMLButtonElement>(".oc-stop")!;
+    expect(stop.dataset.state).toBe("stopping");
+    expect(stop.disabled).toBe(true);
+    const log = text(r.nextElementSibling?.querySelector(".oc-log"));
+    expect(log).toContain("installation token revoked");
+    expect(log).toContain("tearing down sandbox");
+  });
+
+  it("shows who stopped a run, and when, in the profile column", () => {
+    const { s, page } = desktop("stopped");
+    const run = s.runs.runs.find((r) => r.state === "stopped")!;
+    const r = row(page, run.issue.number);
+    expect(text(r.querySelector('[data-part="profile"]'))).toMatch(new RegExp(`^@${run.stoppedBy} \\d\\d:\\d\\d$`));
+    expect(r.querySelector(".oc-stop")).toBeNull();
+    expect(text(r.nextElementSibling?.querySelector(".oc-log"))).toContain("sandbox torn down");
+  });
+
+  it("has no Stop on a feed without the stop route", () => {
+    const { s, page } = desktop("paused-operator");
+    expect(s.factory.stopAvailable).toBe(false);
+    expect(page.querySelectorAll(".oc-stop")).toHaveLength(0);
+  });
+});
+
+describe("feed lost", () => {
+  it("strikes stale values, desaturates cards, reads running? and blanks nothing", () => {
+    const { page } = desktop("working", "lost");
+    expect(text(q(page, "header .oc-feed"))).toBe("FEED LOST 00:32");
+    expect(q(page, "header .oc-feed")?.classList.contains("oc-feed--lost")).toBe(true);
+    expect(q(page, '[data-part="slots"]')?.classList.contains("oc-stale")).toBe(true);
+    expect(q(page, '[data-part="merged"]')?.classList.contains("oc-stale")).toBe(true);
+    expect(text(q(page, '[data-part="feed-note"]'))).toBe("Showing the last update from 14:20 · Stop still works");
+    expect(text(q(page, '[data-part="banner"] .oc-lamp'))).toBe("▲ FEEDlost");
+
+    const cards = page.querySelectorAll('[data-section="waiting"] .oc-alarm');
+    expect(cards).toHaveLength(3);
+    for (const c of cards) expect(c.classList.contains("oc-degraded")).toBe(true);
+    expect(text(q(page, '[data-part="waiting-count"]'))).toBe("3 · last known");
+    expect(q(page, '[data-section="spend"] .oc-gauge')?.classList.contains("oc-degraded")).toBe(true);
+    expect(q(page, '[data-section="runs"] .oc-panel')?.classList.contains("oc-degraded")).toBe(true);
+    expect(text(q(page, '[data-section="runs"] .oc-cap'))).toBe("LAST KNOWN · 14:20");
+
+    expect(runRows(page)).toHaveLength(7);
+    expect(gaugeText(page)).toContain("$41.20");
+    const r = row(page, 42);
+    expect(text(r.children[0])).toBe("running?");
+    expect(r.children[3]?.classList.contains("oc-stale")).toBe(true);
+    expect(r.children[5]?.classList.contains("oc-stale")).toBe(true);
+    // Elapsed stops at the last fresh data, not the clock.
+    expect(text(r.children[3])).toBe("18m");
+    expect(text(row(page, 40).children[0])).toBe("merged");
+    // Stop still works while the feed is lost.
+    expect(r.querySelector(".oc-stop")).not.toBeNull();
+  });
+
+  it("says a stop confirms when the feed returns", () => {
+    const { page } = desktop("stopping", "lost");
+    expect(text(row(page, 42).nextElementSibling)).toContain("confirms when the feed returns");
+  });
+
+  it("leaves Stop out of the note on a feed without the stop route", () => {
+    const s = fixture("paused-operator");
+    const { feed } = lost(s);
+    expect(text(bannerRow(s, feed)?.querySelector('[data-part="feed-note"]'))).toBe(`Showing the last update from ${feedClock(feed)}`);
+  });
+
+  it("shares one banner row with the queue paused for spend", () => {
+    const { page } = desktop("paused-spend", "lost");
+    const banner = q(page, '[data-part="banner"]')!;
+    expect([...banner.querySelectorAll(".oc-lamp")].map(text)).toEqual(["▲ QUEUEpaused for spend"]);
+    expect(text(banner)).toContain("Daily limit of $75 reached");
+    expect(text(banner)).toContain("Showing the last update from");
+  });
+});
+
+function feedClock(feed: FeedState): string {
+  if (feed.state !== "lost" || feed.lastFreshAt === null) throw new Error("not lost");
+  return new Date(feed.lastFreshAt).toISOString().slice(11, 16);
+}
+
+describe("the hover card", () => {
+  it("opens on keyboard focus and hover, and closes on blur, leave and Escape", () => {
+    const { page } = desktop("working");
+    wireHoverCards(page);
+    const wrap = row(page, 42).querySelector<HTMLElement>(".oc-tokenwrap")!;
+    const card = wrap.querySelector<HTMLElement>(".oc-hover")!;
+    const token = wrap.querySelector<HTMLElement>(".oc-token")!;
+    expect(token.getAttribute("aria-describedby")).toBe(card.id);
+    expect(text(card)).toContain("#42 Snapshot the run profile at dispatch");
+
+    token.focus();
+    expect(card.classList.contains("oc-hover--open")).toBe(true);
+    token.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(card.classList.contains("oc-hover--open")).toBe(false);
+    token.blur();
+
+    wrap.dispatchEvent(new MouseEvent("mouseenter"));
+    expect(card.classList.contains("oc-hover--open")).toBe(true);
+    wrap.dispatchEvent(new MouseEvent("mouseleave"));
+    expect(card.classList.contains("oc-hover--open")).toBe(false);
+  });
+});
+
+describe("helpers", () => {
+  it("shortens medium profiles as the reference rows do", () => {
+    expect(shortProfile("standard-medium")).toBe("standard-med");
+    expect(shortProfile("frontier-high")).toBe("frontier-high");
+  });
+
+  it("renders the pager placeholder from the same snapshot", () => {
+    const s = fixture("working");
+    const { feed, now } = live(s);
+    const page = renderPager(s, feed, now);
+    expect(page.dataset.layout).toBe("pager");
+    expect(page.querySelectorAll('[data-section="waiting"] .oc-alarm')).toHaveLength(3);
+    expect(page.querySelectorAll('[data-section="runs"] [data-run]')).toHaveLength(7);
+    expect(text(page)).toContain("$41.20");
+  });
+});
+
+// ---- The shell -------------------------------------------------------------
+
+type Media = { matches: boolean; listeners: Array<() => void>; addEventListener(type: "change", l: () => void): void };
+
+function media(matches: boolean): Media {
+  const m: Media = { matches, listeners: [], addEventListener: (_t, l) => void m.listeners.push(l) };
+  return m;
+}
+
+/** A fetch that answers with a fixture, with `generatedAt` moved to the fake clock's now. */
+function feedFetch(name: string): { fetch: Fetch; calls: string[]; fail: { on: boolean } } {
+  const calls: string[] = [];
+  const fail = { on: false };
+  const fetch: Fetch = async (url) => {
+    calls.push(url);
+    if (fail.on) throw new TypeError("network down");
+    const f = rawFixture(name) as Record<string, { generatedAt: string }>;
+    const route = url.replace(/^api\//, "").replace(/\?.*$/, "");
+    const body = f[route];
+    if (!body) return new Response("not found", { status: 404 });
+    body.generatedAt = new Date(Date.now()).toISOString();
+    return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "text/plain" } });
+  };
+  return { fetch, calls, fail };
+}
+
+describe("the app shell", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    document.body.replaceChildren();
+  });
+
+  const START = Date.parse("2026-11-24T14:20:00Z");
+
+  async function boot(matches = false) {
+    vi.useFakeTimers({ now: START });
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    const net = feedFetch("working");
+    const m = media(matches);
+    const app = startApp({ root, fetch: net.fetch, matchMedia: () => m });
+    await vi.advanceTimersByTimeAsync(0);
+    return { root, net, m, app };
+  }
+
+  it("fetches the three read routes, relative to the page, and renders", async () => {
+    const { root, net, app } = await boot();
+    expect(net.calls.sort()).toEqual(["api/factory", "api/runs", "api/waiting"]);
+    expect(root.querySelectorAll('[data-section="waiting"] .oc-alarm')).toHaveLength(3);
+    expect(root.querySelectorAll('[data-section="runs"] [data-run]')).toHaveLength(7);
+    expect(text(root.querySelector(".oc-feed"))).toMatch(/^live/);
+    app.stop();
+  });
+
+  it("fetches again every 15 seconds", async () => {
+    const { net, app } = await boot();
+    expect(net.calls).toHaveLength(3);
+    await vi.advanceTimersByTimeAsync(REFRESH_MS);
+    expect(net.calls).toHaveLength(6);
+    await vi.advanceTimersByTimeAsync(REFRESH_MS);
+    expect(net.calls).toHaveLength(9);
+    app.stop();
+    await vi.advanceTimersByTimeAsync(REFRESH_MS * 2);
+    expect(net.calls).toHaveLength(9);
+  });
+
+  it("turns feed lost after 30 seconds without a fetch, keeping the last data", async () => {
+    const { root, net, app } = await boot();
+    net.fail.on = true;
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(root.querySelector(".oc-feed--lost")).toBeNull();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(text(root.querySelector(".oc-feed"))).toBe("FEED LOST 00:30");
+    expect(root.querySelectorAll('[data-section="waiting"] .oc-alarm.oc-degraded')).toHaveLength(3);
+    expect(root.querySelectorAll('[data-section="runs"] [data-run]')).toHaveLength(7);
+    expect(text(root.querySelector('[data-section="spend"] .oc-gauge'))).toContain("$41.20");
+    expect(text(root.querySelector('[data-run] [role="cell"]'))).toBe("running?");
+
+    // The chip counts up each second.
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(text(root.querySelector(".oc-feed"))).toBe("FEED LOST 00:34");
+
+    // The feed comes back on the next fetch.
+    net.fail.on = false;
+    await vi.advanceTimersByTimeAsync(REFRESH_MS);
+    expect(root.querySelector(".oc-feed--lost")).toBeNull();
+    expect(root.querySelector(".oc-degraded")).toBeNull();
+    app.stop();
+  });
+
+  it("shows connecting, then feed lost, when nothing ever arrives", async () => {
+    vi.useFakeTimers({ now: START });
+    const root = document.createElement("div");
+    const app = startApp({ root, fetch: async () => Promise.reject(new TypeError("down")), matchMedia: () => media(false) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(text(root.querySelector('[data-part="connecting"]'))).toBe("Connecting to the feed…");
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(text(root.querySelector(".oc-feed"))).toBe("FEED LOST --:--");
+    expect(text(root.querySelector('[data-part="feed-note"]'))).toBe("No update has arrived yet");
+    app.stop();
+  });
+
+  it("keeps focus on the same control across a re-render", async () => {
+    const { root, app } = await boot();
+    const stop = root.querySelector<HTMLButtonElement>(".oc-stop")!;
+    stop.focus();
+    await vi.advanceTimersByTimeAsync(60_000);
+    const again = root.querySelector<HTMLButtonElement>(".oc-stop")!;
+    expect(again).not.toBe(stop);
+    expect(document.activeElement).toBe(again);
+    app.stop();
+  });
+
+  it("switches to the pager below 760px wide", async () => {
+    const { root, m, app } = await boot(false);
+    expect(app.layout()).toBe("desktop");
+    expect(root.firstElementChild?.getAttribute("data-layout")).toBe("desktop");
+    m.matches = true;
+    for (const l of m.listeners) l();
+    expect(app.layout()).toBe("pager");
+    expect(root.firstElementChild?.getAttribute("data-layout")).toBe("pager");
+    app.stop();
+  });
+
+  it("asks for the pager by width", () => {
+    expect(PAGER_QUERY).toBe("(max-width: 759.98px)");
+  });
+});
