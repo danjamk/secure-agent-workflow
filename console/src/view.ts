@@ -7,7 +7,7 @@
  * per UTC day (ADR-005). Every forecast runs to `spend.resetsAt`, never to the
  * viewer's local midnight, and every clock time here is UTC.
  */
-import type { Factory, Pause, Run, Runs, Waiting, WaitingItem } from "./api";
+import type { Factory, Pause, Run, Runs, Waiting, WaitingItem } from "./api.js";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;

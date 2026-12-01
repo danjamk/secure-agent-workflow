@@ -1,0 +1,14 @@
+{
+  // The browser build (#147): the client modules from src, as plain ES modules
+  // in dist/. The Worker is built by wrangler, so worker.ts stays out.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["es2023", "dom"],
+    "types": [],
+    "noEmit": false,
+    "outDir": "dist",
+    "rootDir": "src"
+  },
+  "include": ["src"],
+  "exclude": ["src/worker.ts"]
+}

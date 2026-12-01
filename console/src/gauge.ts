@@ -9,9 +9,9 @@
  * through the CSSOM (the CSP blocks `style` attributes), and every color is a
  * design token chosen here, never a value from the feed.
  */
-import { usd } from "./components";
-import { append, el, svg } from "./dom";
-import { utcClock, type SpendView, type SpendZone } from "./view";
+import { usd } from "./components.js";
+import { append, el, svg } from "./dom.js";
+import { utcClock, type SpendView, type SpendZone } from "./view.js";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;

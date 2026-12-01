@@ -10,9 +10,9 @@
  * the console's CSP blocks. Nothing here approves or merges: approve, reply and
  * every other action except Stop are links out to GitHub.
  */
-import type { Factory, Run, RunState, WaitReasonKind } from "./api";
-import { append, el, githubHref, logHref, OUT_ATTRS, svg, type Child } from "./dom";
-import { duration, utcClock, type FeedState, type WaitingCard } from "./view";
+import type { Factory, Run, RunState, WaitReasonKind } from "./api.js";
+import { append, el, githubHref, logHref, OUT_ATTRS, svg, type Child } from "./dom.js";
+import { duration, utcClock, type FeedState, type WaitingCard } from "./view.js";
 
 const MINUTE = 60_000;
 

@@ -15,7 +15,7 @@ ADR-010 has the reasons, revised for a factory account with no custom domain.
 - **Access covers the whole Worker,** including `/health`. Nothing on the console's hostname answers without the operator signing in.
 - **`/api/*` goes to the orchestrator** over the `ORCHESTRATOR` service binding. The console forwards the request as the browser sent it, with Access's `Cf-Access-Jwt-Assertion` header, and drops cookies. If the header is missing, it copies the same token from Access's `CF_Authorization` cookie into it.
 - **The console has no authority.** The orchestrator verifies the token itself on every `/api/*` request: the signature, the application, expiry, and the operator's email (`orchestrator/README.md`, Operator routes). A bug in console code can forward a request, but it can't make one the operator didn't.
-- **Everything else is static files** from `public/`, served without running the Worker, under the Content-Security-Policy in `public/_headers`.
+- **Everything else is static files** from `dist/`, served without running the Worker, under the Content-Security-Policy in `_headers` (kept in `public/`). `pnpm build` writes `dist/`: the client modules compiled from `src/` (not `worker.ts`), `index.html`, the two stylesheets from `design/`, and `_headers`. Relative imports in `src/` carry a `.js` extension, because a browser can't resolve one without. `dist/` is git-ignored, and `pnpm test` builds it first.
 
 ## Setting it up
 
