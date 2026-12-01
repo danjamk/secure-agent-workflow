@@ -14,7 +14,7 @@
  * Run data reaches the page only through `el()`. Nothing approves or merges:
  * every action except Stop is a link out to GitHub.
  */
-import { getFactory, getRuns, getWaiting, type Factory, type Fetch, type Run, type Runs, type Waiting } from "./api";
+import { getFactory, getRuns, getWaiting, type Factory, type Fetch, type Run, type Runs, type Waiting } from "./api.js";
 import {
   alarmCard,
   bulletBar,
@@ -30,9 +30,9 @@ import {
   usd,
   type BulletZone,
   type WaitReason,
-} from "./components";
-import { append, el, svg, type Child } from "./dom";
-import { limitUsd, spendGauge, spendStrip } from "./gauge";
+} from "./components.js";
+import { append, el, svg, type Child } from "./dom.js";
+import { limitUsd, spendGauge, spendStrip } from "./gauge.js";
 import {
   costView,
   dayStart,
@@ -43,7 +43,7 @@ import {
   utcClock,
   waitingView,
   type FeedState,
-} from "./view";
+} from "./view.js";
 
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;

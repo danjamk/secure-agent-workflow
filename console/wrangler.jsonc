@@ -15,8 +15,12 @@
   "preview_urls": false,
   "observability": { "enabled": true },
 
+  // wrangler dev and deploy build dist/ first (#147), so a deploy never ships a
+  // missing or stale one. The console's own pnpm scripts do the building.
+  "build": { "command": "pnpm build" },
+
   "assets": {
-    "directory": "./public",
+    "directory": "./dist",
     "binding": "ASSETS",
     // Everything else is a static file, served without running the Worker.
     "run_worker_first": ["/api/*", "/health"]

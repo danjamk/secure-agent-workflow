@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && cp index.html design/tokens.css design/components.css public/_headers dist/",
+    "test": "pnpm build && vitest run",
     "check": "pnpm typecheck && pnpm test"
   },
   "devDependencies": {
