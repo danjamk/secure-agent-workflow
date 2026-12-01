@@ -12,8 +12,8 @@ const files = Object.fromEntries(
 const REFERENCES = /\b(?:src|href)\s*=\s*"([^"]*)"/g;
 /** A leading-slash fetch, src, href or module specifier. */
 const ROOTED = /\b(?:fetch\s*\(\s*|(?:src|href)\s*=\s*|from\s+|import\s*\(?\s*)["'`]\//g;
-/** The relative module specifiers in compiled JavaScript. */
-const IMPORTS = /\bfrom\s+"(\.[^"]*)"/g;
+/** The relative module specifiers in compiled JavaScript: `from "./a.js"`, `import "./a.js"` and `import("./a.js")`. */
+const IMPORTS = /(?:\bfrom\s+|\bimport\s*\(?\s*)"(\.[^"]*)"/g;
 
 const all = (re: RegExp, text: string) => [...text.matchAll(re)].map((m) => m[1]!);
 
@@ -40,6 +40,11 @@ describe("dist/", () => {
         expect(Object.keys(files), `${name} imports ${specifier}`).toContain(specifier.replace(/^\.\//, ""));
       }
     }
+  });
+
+  it("finds every kind of relative import", () => {
+    const text = `import a from "./a.js"; import "./b.js"; import { c } from "./c.js"; await import("./d.js");`;
+    expect(all(IMPORTS, text)).toEqual(["./a.js", "./b.js", "./c.js", "./d.js"]);
   });
 
   it("catches a path with a leading slash", () => {
