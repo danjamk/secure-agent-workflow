@@ -15,10 +15,9 @@
   "preview_urls": false,
   "observability": { "enabled": true },
 
-  // wrangler dev and deploy build dist/ first (#147), so a deploy never ships a
-  // missing or stale one. The console's own pnpm scripts do the building.
-  "build": { "command": "pnpm build" },
-
+  // dist/ is built by `pnpm build` before this runs, in console-deploy.yml and
+  // deploy.sh. No "build" command here: wrangler would run it with the deploy
+  // token set, and package.json is not a tier 3 file (#147).
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
