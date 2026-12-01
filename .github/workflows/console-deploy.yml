@@ -64,7 +64,7 @@ jobs:
         run: bash console/deploy.sh
 
   # H-6 (console-phase-1.md, ADR-012): a local host serves the console as static
-  # files next to its snapshot feed. It installs a pinned build checked against
+  # files next to its snapshot feed. It packs the built console/dist (#147). It installs a pinned build checked against
   # its SHA-256 and never builds it itself. Older assets stay, so a pin keeps
   # working. No secrets: this job doesn't wait on the factory environment.
   publish-static:
@@ -82,12 +82,27 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Enable pnpm
+        run: corepack enable
+
+      # With install scripts off, as in the deploy job.
+      - name: Install from the lockfile
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Build the console
+        run: pnpm --filter saw-console build
+
       - name: Pack the static build
         id: pack
         run: |
           version="$(node -p "require('./package.json').version")-$(git rev-parse --short HEAD)"
           name="console-static-${version}.tar.gz"
-          tar -C console/public --sort=name --owner=0 --group=0 --numeric-owner -czf "$name" .
+          tar -C console/dist --sort=name --owner=0 --group=0 --numeric-owner -czf "$name" .
           sha256sum "$name" > "$name.sha256"
           echo "name=$name" >> "$GITHUB_OUTPUT"
 
