@@ -43,4 +43,6 @@ BUILD_ID="$VERSION+$(git -C "$ROOT" rev-parse --short HEAD)"
 
 echo "Deploying the console $BUILD_ID."
 cd "$HERE"
+# The Worker serves the built console from dist (#147), so build before deploying.
+pnpm run build
 pnpm exec wrangler deploy --var "BUILD_ID:$BUILD_ID"
