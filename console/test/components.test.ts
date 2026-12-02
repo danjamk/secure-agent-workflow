@@ -258,13 +258,13 @@ describe("IssueToken", () => {
     ["stopped", "oc-token oc-token--stopped"],
   ];
   it("labels the same number from two repos with distinct repo tokens and links", () => {
-    const a = issueToken({ number: 9, url: "https://github.com/o/acme-brain/issues/9" }, "running", "o/acme-brain");
-    const b = issueToken({ number: 9, url: "https://github.com/o/diligence-kit/issues/9" }, "running", "o/diligence-kit");
-    expect(a.textContent).toBe("acme-brain #9");
-    expect(b.textContent).toBe("diligence-kit #9");
-    expect(a.querySelector(".oc-repo")?.textContent).toBe("acme-brain");
-    expect(a.getAttribute("href")).toBe("https://github.com/o/acme-brain/issues/9");
-    expect(b.getAttribute("href")).toBe("https://github.com/o/diligence-kit/issues/9");
+    const a = issueToken({ number: 9, url: "https://github.com/o/reference-build/issues/9" }, "running", "o/reference-build");
+    const b = issueToken({ number: 9, url: "https://github.com/o/agent-testbed/issues/9" }, "running", "o/agent-testbed");
+    expect(a.textContent).toBe("reference-build #9");
+    expect(b.textContent).toBe("agent-testbed #9");
+    expect(a.querySelector(".oc-repo")?.textContent).toBe("reference-build");
+    expect(a.getAttribute("href")).toBe("https://github.com/o/reference-build/issues/9");
+    expect(b.getAttribute("href")).toBe("https://github.com/o/agent-testbed/issues/9");
   });
 
   for (const [state, cls] of treatments) {

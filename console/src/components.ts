@@ -171,12 +171,12 @@ export function reasonBadge(reason: WaitReason): HTMLElement {
   return el("span", { class: cls, attrs: { title: reason.detail } }, text);
 }
 
-/** The repo name without its owner: "acme-brain" for "owner/acme-brain". */
+/** The repo name without its owner: "reference-build" for "owner/reference-build". */
 export function repoLabel(repo: string): string {
   return repo.slice(repo.lastIndexOf("/") + 1);
 }
 
-/** "acme-brain #9": issue numbers from different repos look alike, so the repo goes first. */
+/** "reference-build #9": issue numbers from different repos look alike, so the repo goes first. */
 export function issueRef(repo: string, number: number): string {
   return `${repoLabel(repo)} #${number}`;
 }

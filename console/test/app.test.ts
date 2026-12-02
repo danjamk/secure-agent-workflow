@@ -138,6 +138,12 @@ describe("the working fixture", () => {
     }
   });
 
+  it("sizes the issue column to its repo label", () => {
+    const { page } = desktop("working");
+    const cols = row(page, 42).style.getPropertyValue("grid-template-columns");
+    expect(cols).toContain("minmax(52px, max-content)");
+  });
+
   it("fills every column of a running row", () => {
     const { page } = desktop("working");
     const r = row(page, 42);

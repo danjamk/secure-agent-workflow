@@ -290,7 +290,7 @@ function elapsedMinutes(run: Run, asOf: number): number {
   return (end - Date.parse(run.startedAt)) / MINUTE;
 }
 
-const COLUMNS = "96px 52px minmax(0, 1fr) 64px 172px 60px 84px 128px";
+const COLUMNS = "96px minmax(52px, max-content) minmax(0, 1fr) 64px 172px 60px 84px 128px";
 
 function gridRow(cells: Child[], props: Record<string, string>): HTMLElement {
   return css(el("div", { attrs: { role: "row" } }, ...cells), {
