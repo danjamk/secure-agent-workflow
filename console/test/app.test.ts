@@ -11,6 +11,8 @@ import {
   renderPager,
   NEXT_ROWS,
   RUN_ROWS,
+  TITLE_MIN,
+  runsLayout,
   shortProfile,
   startApp,
   wireHoverCards,
@@ -338,6 +340,19 @@ describe("the hover card", () => {
     expect(card.classList.contains("oc-hover--open")).toBe(true);
     wrap.dispatchEvent(new MouseEvent("mouseleave"));
     expect(card.classList.contains("oc-hover--open")).toBe(false);
+  });
+
+  it("opens on the body, outside any filtered or scrolling panel, and returns on close", () => {
+    const { page } = desktop("working");
+    wireHoverCards(page);
+    const wrap = row(page, 42).querySelector<HTMLElement>(".oc-tokenwrap")!;
+    const card = wrap.querySelector<HTMLElement>(".oc-hover")!;
+    wrap.dispatchEvent(new MouseEvent("mouseenter"));
+    expect(card.parentElement).toBe(document.body);
+    expect(card.style.position).toBe("fixed");
+    wrap.dispatchEvent(new MouseEvent("mouseleave"));
+    expect(card.parentElement).toBe(wrap);
+    card.remove();
   });
 });
 
@@ -737,4 +752,44 @@ describe("where Now and Next sit", () => {
       "spend",
     ]);
   });
+});
+
+describe("the runs table's titles and headers (#154)", () => {
+  it("shows every row's issue title, with the full title on hover and focus", () => {
+    const { s, page } = desktop("working");
+    for (const r of runRows(page)) {
+      const run = s.runs.runs.find((x) => x.id === r.dataset.run)!;
+      const title = r.querySelector<HTMLElement>('[role="cell"][title]')!;
+      expect(run.issue.title).not.toBe("");
+      expect(text(title)).toContain(run.issue.title);
+      expect(title.getAttribute("title")).toBe(run.issue.title);
+      expect(title.getAttribute("tabindex")).toBe("0");
+      expect(title.style.getPropertyValue("text-overflow")).toBe("ellipsis");
+      expect(title.style.getPropertyValue("min-width")).toBe("0");
+    }
+  });
+
+  it("shows every pager row's title at 720px", () => {
+    const s = fixture("working");
+    const { feed, now } = live(s);
+    const page = renderPager(s, feed, now);
+    for (const run of runsView(s.runs).slice(0, RUN_ROWS)) expect(text(page)).toContain(run.issue.title);
+  });
+
+  for (const width of [1280, 720]) {
+    it(`gives every header its own box at ${width}px`, () => {
+      // The runs column is the page less the margins, Waiting (400), Spend (320) and two gaps; under 760px the page is a pager.
+      const column = width >= 760 ? width - 56 - 400 - 320 - 40 : width - 32;
+      const { s, page } = desktop("working");
+      const headers = [...page.querySelectorAll<HTMLElement>('[data-section="runs"] [role="columnheader"]')];
+      expect(headers.map(text).slice(0, 7)).toEqual(["STATE", "ISSUE", "TITLE", "ELAPSED", "PROFILE · MODEL", "COST", "LINKS"]);
+      const issueCh = Math.max(...runsView(s.runs).slice(0, RUN_ROWS).map((r) => `${r.repo}#${r.issue.number}`.length));
+      const boxes = runsLayout(issueCh, column).boxes;
+      expect(boxes).toHaveLength(headers.length);
+      for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.left).toBeGreaterThan(boxes[i - 1]!.right - 0.001);
+      const title = boxes[2]!;
+      expect(title.right - title.left).toBeGreaterThanOrEqual(TITLE_MIN);
+      for (const h of headers) expect(h.style.getPropertyValue("overflow")).toBe("hidden");
+    });
+  }
 });
