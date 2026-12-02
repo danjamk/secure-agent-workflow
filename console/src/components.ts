@@ -351,20 +351,27 @@ export function parseTierLine(line: string | null): { tier: number | null; reaso
  */
 export function plainReason(text: string | null | undefined, cutAtColon = false): string | null {
   if (!text) return null;
+  // Code spans are lifted out first so bold/underscore passes can't touch globs or dunder names.
+  const spans: string[] = [];
   let t = text
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    // Markdown pairs only: `code`, **bold**, __bold__. Lone * _ ~ stay (globs, identifiers, paths).
-    .replace(/`([^`]*)`/g, "$1")
+    .replace(/`([^`]*)`/g, (_m, code: string) => `\u0000${spans.push(code) - 1}\u0000`)
+    // Markdown pairs only: **bold**, __bold__. Lone * _ ~ stay (globs, identifiers, paths).
     .replace(/(^|[\s(])\*\*([^*\s](?:[^*]*[^*\s])?)\*\*(?=[\s).,;:!?]|$)/g, "$1$2")
     .replace(/(^|\s)__([^_]+)__(?=\s|$)/g, "$1$2")
     .replace(/`/g, "")
-    .replace(/^[\s:;,\-–—>#]+/, "");
+    .replace(/^[\s:;,]+/, "");
   if (cutAtColon) {
     const colon = t.search(/:(\s|$)/);
     if (colon > 0) t = t.slice(0, colon);
+    const open = t.lastIndexOf("(");
+    if (open >= 0 && open > t.lastIndexOf(")")) t = t.slice(0, open);
   }
+  const startsInCode = t.startsWith("\u0000");
+  t = t.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => spans[Number(i)] ?? "");
   t = t.replace(/\s+/g, " ").trim().replace(/[\s:;,]+$/, "");
-  return t ? t[0]!.toUpperCase() + t.slice(1) : null;
+  if (!t) return null;
+  return startsInCode ? t : t[0]!.toUpperCase() + t.slice(1);
 }
 
 function card(

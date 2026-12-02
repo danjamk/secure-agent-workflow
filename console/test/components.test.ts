@@ -688,6 +688,14 @@ describe("plainReason", () => {
   it("strips Markdown pairs and leading punctuation", () => {
     expect(plainReason(": **Bold** [link](http://x)")).toBe("Bold link");
   });
+  it("keeps code spans, leading # and dashes, and balanced parentheses", () => {
+    expect(plainReason("Should I exclude `**/dist/**`?")).toBe("Should I exclude **/dist/**?");
+    expect(plainReason("Edit `__init__` or main?")).toBe("Edit __init__ or main?");
+    expect(plainReason("#48 or #49?")).toBe("#48 or #49?");
+    expect(plainReason("--force or not?")).toBe("--force or not?");
+    expect(plainReason("`a/b.ts` changed")).toBe("a/b.ts changed");
+    expect(plainReason("Touches paths (a, b: c)", true)).toBe("Touches paths");
+  });
   it("cuts a reason's file list at the colon", () => {
     expect(plainReason("Touches always-review paths: `a/b`, `c/d`", true)).toBe("Touches always-review paths");
   });
