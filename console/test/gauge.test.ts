@@ -171,6 +171,22 @@ describe("runway face", () => {
     expect(labels).not.toContain("18");
   });
 
+  it("keeps ticks short and exact in zones outside the US, including half-hour ones", () => {
+    const tz = process.env.TZ;
+    try {
+      for (const zone of ["Europe/London", "Asia/Kolkata"]) {
+        process.env.TZ = zone;
+        const labels = [...runwayFace(working()).querySelectorAll("text")].map((t) => t.textContent ?? "");
+        const ticks = labels.filter((l) => /^\d{1,2}(:\d{2})? [AP]M$/.test(l));
+        expect(ticks.length).toBe(5);
+      }
+      process.env.TZ = "Asia/Kolkata";
+      expect([...runwayFace(working()).querySelectorAll("text")].some((t) => /:30 [AP]M$/.test(t.textContent ?? ""))).toBe(true);
+    } finally {
+      process.env.TZ = tz;
+    }
+  });
+
   it("working: today's line, the dashed projection, the cone, the bands and the crossing at 1:36 PM CST", () => {
     const face = runwayFace(working());
     expect(face.getAttribute("aria-label")).toBe("Spend $41.20 of $75 limit; projected to reach the limit at 1:36 PM CST");

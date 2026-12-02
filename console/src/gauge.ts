@@ -283,9 +283,9 @@ export function runwayLabel(view: SpendView): string {
   }
 }
 
-/** An axis tick in the browser's time zone, on the hour: "6 PM". The day runs reset to reset, so it needn't start at local midnight. */
+/** An axis tick in the browser's time zone, "6 PM", or "5:30 AM" in a half-hour zone, with no zone label. The day runs reset to reset, so it needn't start at local midnight. */
 function hourTick(at: number): string {
-  return clock(at).replace(/:\d{2}\s/, " ").replace(/\s[A-Z]{2,5}$/, "");
+  return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(at).replace(/\u202f/g, " ").replace(":00 ", " ");
 }
 
 /** The Runway face: today 00 to 24, the bands, today's line, the projection and its cone, and the crossing. */

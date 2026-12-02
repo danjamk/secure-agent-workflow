@@ -1235,7 +1235,12 @@ export function startApp(options: AppOptions): App {
     if (!force && key === renderedKey) {
       if (f.state === "lost") {
         const chip = root.querySelector(".oc-header .oc-feed");
-        if (chip) chip.replaceWith(feedStatus(f, { clock: true }));
+        if (chip) {
+          const hadFocus = document.activeElement === chip;
+          const next = feedStatus(f, { clock: true });
+          chip.replaceWith(next);
+          if (hadFocus) next.focus();
+        }
       }
       return;
     }
