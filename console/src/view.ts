@@ -220,6 +220,40 @@ export function nextView(runs: Runs, waiting: Waiting, factory: Factory): NextEn
   });
 }
 
+export type NextGroup = {
+  /** The source's name, or null for the one flat list of a single-source feed. */
+  source: string | null;
+  /** How many the source has queued, shown or not. */
+  total: number;
+  /** The first `perSource` entries, in the feed's order. */
+  shown: NextEntry[];
+  /** How many more the source has past `shown`. */
+  hidden: number;
+};
+
+/**
+ * Next grouped by source in the order each source first appears, at most
+ * `perSource` entries each. A feed whose entries name no source is one flat
+ * group of `flatCap` entries; on a combined feed an entry with no source goes
+ * under "other".
+ */
+export function nextGroups(entries: NextEntry[], perSource: number, flatCap: number): NextGroup[] {
+  if (entries.every((e) => e.source === null)) {
+    return entries.length === 0 ? [] : [{ source: null, total: entries.length, shown: entries.slice(0, flatCap), hidden: Math.max(0, entries.length - flatCap) }];
+  }
+  const bySource = new Map<string, NextEntry[]>();
+  for (const e of entries) {
+    const key = e.source ?? "other";
+    bySource.set(key, [...(bySource.get(key) ?? []), e]);
+  }
+  return [...bySource].map(([source, list]) => ({
+    source,
+    total: list.length,
+    shown: list.slice(0, perSource),
+    hidden: Math.max(0, list.length - perSource),
+  }));
+}
+
 // ---- Spend today -----------------------------------------------------------
 
 export type SpendZone = "safe" | "caution" | "limit";

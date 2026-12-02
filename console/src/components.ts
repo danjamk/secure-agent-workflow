@@ -201,6 +201,18 @@ export function issueToken(issue: { number: number; url: string }, state: RunSta
     : el("a", { class: TOKEN[state], attrs: { href, ...OUT_ATTRS } }, ...parts);
 }
 
+/**
+ * A row's one identifier: "reference-build #9" as plain text in the text face,
+ * linked to the issue. `oc-issue` underlines it on hover and focus only (#169).
+ */
+export function issueLink(issue: { number: number; url: string }, repo: string): HTMLElement {
+  const href = githubHref(issue.url);
+  const label = issueRef(repo, issue.number);
+  return href === null
+    ? el("span", { class: "oc-issue" }, label)
+    : el("a", { class: "oc-issue", attrs: { href, ...OUT_ATTRS } }, label);
+}
+
 /** What the hover card shows. Every field but the first five is optional data. */
 export type HoverIssue = {
   number: number;
@@ -321,6 +333,14 @@ export function issueTokenWithHover(h: HoverIssue, options: { open?: boolean; ba
   const reason = waiting && options.badge !== false ? primaryReason(h.reasons) : null;
   const wrap = el("span", { class: "oc-tokenwrap" }, token, card);
   return reason ? el("span", {}, wrap, " ", reasonBadge(reason)) : wrap;
+}
+
+/** A row's identifier with its hover card, in `oc-tokenwrap`. No outline and no reason badge: the row words its own reason. */
+export function issueLinkWithHover(h: HoverIssue, options: { open?: boolean } = {}): HTMLElement {
+  const card = issueHoverCard(h, options);
+  const link = issueLink(h, h.repo);
+  link.setAttribute("aria-describedby", card.id);
+  return el("span", { class: "oc-tokenwrap" }, link, card);
 }
 
 // ---- AlarmCard -------------------------------------------------------------

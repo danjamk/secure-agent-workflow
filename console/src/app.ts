@@ -23,8 +23,8 @@ import {
   bulletBar,
   feedStatus,
   issueRef,
-  issueToken,
-  issueTokenWithHover,
+  issueLink,
+  issueLinkWithHover,
   logView,
   QUEUE_URL,
   queuedHover,
@@ -47,7 +47,9 @@ import {
   dayStart,
   duration,
   feedState,
+  nextGroups,
   nextView,
+  type NextEntry,
   nowView,
   pauseText,
   runsView,
@@ -57,6 +59,7 @@ import {
   clock,
   waitingView,
   type FeedState,
+  type NextGroup,
 } from "./view.js";
 
 const SECOND = 1_000;
@@ -72,8 +75,10 @@ export const PAGER_QUERY = "(max-width: 759.98px)";
 export const WIDE_QUERY = "(min-width: 1280px)";
 /** The runs table shows this many rows; the rest link out as "N more today". */
 export const RUN_ROWS = 10;
-/** Next shows this many queued issues; the rest link out as "N more queued". */
+/** A single-source feed's Next shows this many queued issues; the rest link out as "N more". */
 export const NEXT_ROWS = 8;
+/** On a combined feed, Next shows this many per source, then "N more". */
+export const NEXT_PER_SOURCE = 5;
 /**
  * Where "All runs" and "N more today" go: the operator's pull requests on
  * GitHub, newest first. The route contract has no URL for run history yet.
@@ -170,6 +175,69 @@ function degraded<T extends HTMLElement>(node: T, lost: boolean): T {
 }
 
 const mono = (text: string, color = "var(--text-2)") => css(el("span", {}, text), { ...MONO, color });
+
+/** Sentence-case label text in the text face, not the engraved capitals of `oc-cap` (#169). */
+const LABEL = { "text-transform": "none", "letter-spacing": "0", "font-family": "var(--font-sans)", "font-size": "12px" };
+
+/** A section's quiet label, such as "Last 24 hours, newest first". */
+function sectionLabel(text: string, attrs: Record<string, string> = {}): HTMLElement {
+  return css(el("span", { class: "oc-cap", attrs }, text), LABEL);
+}
+
+/** Puts a column header made with `oc-cap` into sentence case. */
+function sentenceCase<T extends HTMLElement>(node: T): T {
+  for (const cap of [node, ...node.querySelectorAll<HTMLElement>(".oc-cap")]) if (cap.classList.contains("oc-cap")) css(cap, LABEL);
+  return node;
+}
+
+// ---- Rows (#169) -----------------------------------------------------------
+// Every queue and run row is: the title at body size, then one muted line under
+// it holding the identifier and the meta. No outlines, no chips, one height.
+
+const ROW = { "box-sizing": "border-box", "min-height": "56px", padding: "8px 14px" };
+/** Clips one line to its box with an ellipsis. */
+const CLIP = { "white-space": "nowrap", overflow: "hidden", "text-overflow": "ellipsis", "min-width": "0" };
+const WRAP = { "overflow-wrap": "anywhere", "min-width": "0" };
+
+/** A row's title: body size, in the text face. Clipped on desktop, wrapped on the pager. */
+function rowTitle(text: string, color: string, wrap = false): HTMLElement {
+  const title = el("span", { attrs: { title: text, "data-part": "title" } }, text);
+  return css(title, { "font-size": "14px", "line-height": "1.3", color, display: "block", ...(wrap ? WRAP : CLIP) });
+}
+
+/**
+ * The muted line under a title: the row's one identifier first, then the meta,
+ * each part set off by a dot. Text-2 on the panel meets AA (contrast.test.ts).
+ * Parts clip with an ellipsis on desktop, wrap on the pager.
+ */
+function metaLine(identifier: Child, parts: Array<HTMLElement | null>, wrap = false): HTMLElement {
+  const line = el("div", { attrs: { "data-part": "meta" } });
+  css(line, {
+    display: "flex",
+    "align-items": "baseline",
+    gap: wrap ? "2px 6px" : "6px",
+    "flex-wrap": wrap ? "wrap" : "nowrap",
+    "font-size": "12px",
+    "line-height": "1.4",
+    color: "var(--text-2)",
+    "min-width": "0",
+  });
+  append(line, css(el("span", {}, identifier), { flex: "none", "max-width": "100%" }));
+  for (const part of parts) {
+    if (part === null) continue;
+    css(part, wrap ? WRAP : { ...CLIP, flex: "0 1 auto" });
+    append(line, el("span", { attrs: { "aria-hidden": "true" } }, "·"), part);
+  }
+  return line;
+}
+
+/** A part of a meta line, with a `data-part` so it can be found. */
+const metaPart = (part: string, text: string) => el("span", { attrs: { "data-part": part } }, text);
+
+/** Title over meta, filling the row. */
+function rowBody(title: HTMLElement, meta: HTMLElement): HTMLElement {
+  return css(el("div", { attrs: { "data-part": "body" } }, title, meta), { display: "flex", "flex-direction": "column", gap: "2px", flex: "1", "min-width": "0" });
+}
 
 // ---- Header ----------------------------------------------------------------
 
@@ -327,7 +395,7 @@ function waitingSection(s: Snapshot, feed: FeedState, now: number, layout: Layou
     "Waiting on you",
     count,
     layout === "desktop" && view.count > 1 && !lost
-      ? css(el("span", { class: "oc-cap" }, view.cards.some((c) => "position" in c && c.position !== undefined) ? "IN PRIORITY ORDER" : "OLDEST FIRST IN EACH KIND"), { "margin-left": "auto" })
+      ? css(sectionLabel(view.cards.some((c) => "position" in c && c.position !== undefined) ? "In priority order" : "Oldest first in each kind"), { "margin-left": "auto" })
       : null,
   );
 
@@ -362,50 +430,27 @@ function elapsedMinutes(run: Run, asOf: number): number {
   return (end - Date.parse(run.startedAt)) / MINUTE;
 }
 
-/** The runs grid's fixed column widths in px; the issue column comes from its longest label and the title is flexible. */
-export const RUN_COLUMNS = { state: 96, elapsed: 64, profile: 172, cost: 60, links: 84, stop: 128 } as const;
+/** The runs grid's fixed column widths in px; the run column (title over meta) is flexible. */
+export const RUN_COLUMNS = { state: 96, cost: 72, links: 84, stop: 128 } as const;
 /** The title never gets less than this; the table scrolls sideways in a narrower column instead of squeezing it away. */
-export const TITLE_MIN = 160;
-const GRID_GAP = 10;
+export const TITLE_MIN = 220;
+const GRID_GAP = 12;
 const GRID_PAD = 14;
-/** The px per `ch` the issue column is sized from (the mono face at 12px). */
-const CH_PX = 7.5;
 
-/** The runs grid. Every row is its own grid, so the issue column is one width for the whole table, from its longest label. */
-function columns(issueCh: number): string {
-  const c = RUN_COLUMNS;
-  return `${c.state}px max(52px, ${issueCh + 2}ch) minmax(${TITLE_MIN}px, 1fr) ${c.elapsed}px ${c.profile}px ${c.cost}px ${c.links}px ${c.stop}px`;
-}
+/** The runs grid: state, the run (title over its meta line), cost, links, Stop. Every row is its own grid with the same columns. */
+const RUN_GRID = `${RUN_COLUMNS.state}px minmax(${TITLE_MIN}px, 1fr) ${RUN_COLUMNS.cost}px ${RUN_COLUMNS.links}px ${RUN_COLUMNS.stop}px`;
 
-/** Where each column's box sits (px from the table's left edge) in a column `available` px wide. */
-export function runsLayout(issueCh: number, available: number): { boxes: Array<{ left: number; right: number }>; tableWidth: number } {
+function gridRow(cells: Child[], props: Record<string, string>): HTMLElement {
   const c = RUN_COLUMNS;
-  const issue = Math.max(52, (issueCh + 2) * CH_PX);
-  const fixed = c.state + issue + c.elapsed + c.profile + c.cost + c.links + c.stop;
-  const tableWidth = Math.max(available, fixed + TITLE_MIN + 7 * GRID_GAP + 2 * GRID_PAD);
-  const title = tableWidth - fixed - 7 * GRID_GAP - 2 * GRID_PAD;
-  const widths = [c.state, issue, title, c.elapsed, c.profile, c.cost, c.links, c.stop];
-  let x = GRID_PAD;
-  const boxes = widths.map((w) => {
-    const box = { left: x, right: x + w };
-    x += w + GRID_GAP;
-    return box;
-  });
-  return { boxes, tableWidth };
-}
-
-function gridRow(cells: Child[], issueCh: number, props: Record<string, string>): HTMLElement {
-  const c = RUN_COLUMNS;
-  const fixed = c.state + c.elapsed + c.profile + c.cost + c.links + c.stop + TITLE_MIN + 7 * GRID_GAP + 2 * GRID_PAD;
+  const fixed = c.state + c.cost + c.links + c.stop + TITLE_MIN + 4 * GRID_GAP + 2 * GRID_PAD;
   return css(el("div", { attrs: { role: "row" } }, ...cells), {
     display: "grid",
-    "grid-template-columns": columns(issueCh),
-    "min-width": `calc(${fixed}px + max(52px, ${issueCh + 2}ch))`,
+    "grid-template-columns": RUN_GRID,
+    "min-width": `${fixed}px`,
     "box-sizing": "border-box",
     gap: `${GRID_GAP}px`,
     "align-items": "center",
     padding: `0 ${GRID_PAD}px`,
-    "border-bottom": "1px solid var(--seam)",
     ...props,
   });
 }
@@ -441,25 +486,15 @@ function stopNote(text: string, error: boolean): HTMLElement {
 }
 
 /** One desktop run row, plus its stop log when a stop is under way or done. */
-function runRow(s: Snapshot, run: Run, feed: FeedState, now: number, issueCh: number, stops: StopView): HTMLElement[] {
+function runRow(s: Snapshot, run: Run, feed: FeedState, now: number, stops: StopView): HTMLElement[] {
   const lost = feed.state === "lost";
   const running = run.state === "running";
   // While lost, a running run's elapsed time is only known up to the last fresh data.
   const asOf = lost && feed.lastFreshAt !== null ? feed.lastFreshAt : now;
-  const dim = running ? "var(--text-2)" : "var(--text-3)";
 
   const glyph = statusGlyph(run.state, running && lost ? "running?" : run.state);
-  const token = css(cell(issueTokenWithHover(runHover(run, asOf, waitReasons(s, run)))), { "justify-self": "start" });
 
-  const title = css(cell(run.issue.title), {
-    "min-width": "0",
-    "font-size": "13px",
-    "white-space": "nowrap",
-    overflow: "hidden",
-    "text-overflow": "ellipsis",
-    color: running ? "var(--text-1)" : "var(--text-2)",
-  });
-  title.setAttribute("title", run.issue.title);
+  const title = rowTitle(run.issue.title, running ? "var(--text-1)" : "var(--text-2)");
   title.setAttribute("tabindex", "0");
   title.classList.add("oc-runtitle");
   if (run.escalated) {
@@ -470,25 +505,19 @@ function runRow(s: Snapshot, run: Run, feed: FeedState, now: number, issueCh: nu
     }));
   }
 
-  const elapsed = css(cell(duration(elapsedMinutes(run, asOf))), { ...MONO, color: dim });
+  const elapsed = stale(metaPart("elapsed", duration(elapsedMinutes(run, asOf))), running && lost);
   const profileText =
     run.state === "stopped" && run.stoppedBy !== null
       ? `@${run.stoppedBy}${run.stoppedAt === null ? "" : ` ${clock(run.stoppedAt)}`}`
       : `${shortProfile(run.profile)} · ${run.model}`;
-  const profile = css(cell(profileText), {
-    "font-family": "var(--font-mono)",
-    "font-size": "11.5px",
-    color: dim,
-    "white-space": "nowrap",
-    overflow: "hidden",
-    "text-overflow": "ellipsis",
-  });
-  profile.setAttribute("data-part", "profile");
-  const cost = css(cell(run.costUsd === null ? "·" : usd(run.costUsd)), {
+  const meta = metaLine(issueLinkWithHover(runHover(run, asOf, waitReasons(s, run))), [elapsed, metaPart("profile", profileText)]);
+
+  const cost = css(el("span", { attrs: { role: "cell", "data-part": "cost" } }, run.costUsd === null ? "·" : usd(run.costUsd)), {
     ...MONO,
     "text-align": "right",
     color: running ? "var(--text-1)" : "var(--text-2)",
   });
+  if (running) stale(cost, lost);
 
   const links = css(cell(), { display: "flex", gap: "8px" });
   const linkList = [
@@ -504,13 +533,8 @@ function runRow(s: Snapshot, run: Run, feed: FeedState, now: number, issueCh: nu
     stop = css(cell(button), { "justify-self": "end" });
   }
 
-  if (running) {
-    stale(elapsed, lost);
-    stale(cost, lost);
-  }
-
-  const row = gridRow([cell(glyph), token, title, elapsed, profile, cost, links, stop], issueCh, {
-    height: running ? "52px" : "44px",
+  const row = gridRow([cell(glyph), cell(rowBody(title, meta)), cost, links, stop], {
+    ...ROW,
     ...(running ? { background: "rgba(61,139,255,.06)" } : {}),
   });
   row.setAttribute("data-run", run.id);
@@ -530,7 +554,6 @@ function runRow(s: Snapshot, run: Run, feed: FeedState, now: number, issueCh: nu
       css(el("div", { attrs: { role: "row", "data-part": log ? "stop-log" : "stop-note" } }, noteCell, logCell), {
         display: "flex",
         "align-items": "center",
-        "border-bottom": "1px solid var(--seam)",
       }),
     );
   }
@@ -548,29 +571,28 @@ function runsSummary(runs: Run[]): string {
 export function runsSection(s: Snapshot, feed: FeedState, now: number, stops: StopView = feedStops): HTMLElement {
   const lost = feed.state === "lost";
   const runs = runsView(s.runs);
-  const cap = lost && feed.lastFreshAt !== null ? `LAST KNOWN · ${clock(feed.lastFreshAt)}` : "LAST 24 H · NEWEST FIRST";
+  const cap = lost && feed.lastFreshAt !== null ? `Last known · ${clock(feed.lastFreshAt)}` : "Last 24 hours, newest first";
   const allRuns = textLink("All runs", RUNS_URL);
   if (allRuns) css(allRuns, { ...MONO, "margin-left": "auto" });
-  const head = sectionHead("oc-runs-h", "Runs", el("span", { class: "oc-cap" }, cap), allRuns);
+  const head = sectionHead("oc-runs-h", "Runs", sectionLabel(cap), allRuns);
 
   const panel = css(el("div", { class: "oc-panel", attrs: { role: "table", "aria-labelledby": "oc-runs-h" } }), {
     position: "relative",
     "overflow-x": "auto",
   });
-  const caps = ["STATE", "ISSUE", "TITLE", "ELAPSED", "PROFILE · MODEL", "COST", "LINKS", ""].map((t, i) => {
-    const c = css(el("span", { class: "oc-cap", attrs: { role: "columnheader" } }, t === "COST" ? apiEquivalentCap("API COST", { edge: "right" }) : t), {
+  const caps = ["State", "Issue", "API cost", "Links", ""].map((t, i) => {
+    const c = css(sentenceCase(el("span", { class: "oc-cap", attrs: { role: "columnheader" } }, t === "API cost" ? apiEquivalentCap(t, { edge: "right" }) : t)), {
       "min-width": "0",
       overflow: "hidden",
       "white-space": "nowrap",
       "text-overflow": "ellipsis",
     });
-    return i === 5 ? css(c, { "text-align": "right" }) : c;
+    return i === 2 ? css(c, { "text-align": "right" }) : c;
   });
   const shown = runs.slice(0, RUN_ROWS);
   const hidden = runs.slice(RUN_ROWS);
-  const issueCh = Math.max(0, ...shown.map((r) => issueRef(r.repo, r.issue.number).length));
-  append(panel, gridRow(caps, issueCh, { padding: "8px 14px" }));
-  for (const run of shown) append(panel, ...runRow(s, run, feed, now, issueCh, stops));
+  append(panel, gridRow(caps, { padding: "8px 14px" }));
+  for (const run of shown) append(panel, ...runRow(s, run, feed, now, stops));
   if (shown.length === 0) {
     append(panel, css(el("div", { class: "oc-alarm__meta" }, "No runs in the last 24 hours."), { padding: "14px" }));
   }
@@ -639,16 +661,9 @@ function spendSection(s: Snapshot, feed: FeedState, now: number): HTMLElement {
 
 // ---- Now and Next ----------------------------------------------------------
 
-/** The source's name on a combined feed, as a quiet tag. */
-function sourceTag(source: string | null | undefined): HTMLElement | null {
-  return source ? el("span", { class: "oc-tag oc-tag--quiet", attrs: { "data-part": "source" } }, source) : null;
-}
-
-const CLIP = { "white-space": "nowrap", overflow: "hidden", "text-overflow": "ellipsis", "min-width": "0" };
-
 /**
- * One running run: state, issue, source, title, profile, elapsed and cost so
- * far. On the pager it wraps to two lines. Read-only: Stop lives on the run's
+ * One running run: state, then the title over one muted line with the issue,
+ * profile, model, elapsed and cost so far. Read-only: Stop lives on the run's
  * row under Runs.
  */
 function nowRow(s: Snapshot, run: Run, feed: FeedState, now: number, layout: Layout): HTMLElement {
@@ -656,46 +671,23 @@ function nowRow(s: Snapshot, run: Run, feed: FeedState, now: number, layout: Lay
   const asOf = lost && feed.lastFreshAt !== null ? feed.lastFreshAt : now;
   const pagerLayout = layout === "pager";
   const glyph = statusGlyph(run.state, lost ? "running?" : run.state);
-  const token = pagerLayout
-    ? issueToken(run.issue, run.state, run.repo)
-    : css(issueTokenWithHover(runHover(run, asOf, waitReasons(s, run))), { "justify-self": "start" });
-  const title = css(el("span", { attrs: { title: run.issue.title, "data-part": "title" } }, run.issue.title), {
-    "font-size": pagerLayout ? "14px" : "13px",
-    color: "var(--text-1)",
-    ...(pagerLayout ? WRAP : { ...CLIP, flex: "1" }),
-  });
-  const profile = css(el("span", { attrs: { "data-part": "profile" } }, `${shortProfile(run.profile)} · ${run.model}`), {
-    ...MONO,
-    "font-size": "11.5px",
-    color: "var(--text-2)",
-    ...CLIP,
-  });
-  const elapsed = stale(css(el("span", { attrs: { "data-part": "elapsed" } }, duration(elapsedMinutes(run, asOf))), { ...MONO, color: "var(--text-2)" }), lost);
-  const cost = stale(
-    css(el("span", { attrs: { "data-part": "cost" } }, run.costUsd === null ? "·" : usd(run.costUsd)), { ...MONO, color: "var(--text-1)" }),
-    lost,
+  const identifier = issueLinkWithHover(runHover(run, asOf, waitReasons(s, run)));
+  const title = rowTitle(run.issue.title, "var(--text-1)", pagerLayout);
+  const meta = metaLine(
+    identifier,
+    [
+      metaPart("profile", `${shortProfile(run.profile)} · ${run.model}`),
+      stale(metaPart("elapsed", duration(elapsedMinutes(run, asOf))), lost),
+      stale(metaPart("cost", run.costUsd === null ? "·" : usd(run.costUsd)), lost),
+    ],
+    pagerLayout,
   );
-  const props = { "data-now": run.id, "data-state": run.state };
-
-  if (pagerLayout) {
-    const figures = css(el("span", { attrs: { "data-part": "figures" } }, elapsed, " · ", cost), { "margin-left": "auto", "white-space": "nowrap" });
-    const top = css(el("div", {}, glyph, token, sourceTag(run.source), figures), { display: "flex", "align-items": "center", gap: "8px" });
-    return css(el("div", { attrs: props }, top, title, profile), {
-      padding: "12px",
-      display: "flex",
-      "flex-direction": "column",
-      gap: "8px",
-      "border-bottom": "1px solid var(--seam)",
-    });
-  }
-  return css(el("div", { attrs: props }, glyph, token, sourceTag(run.source), title, profile, elapsed, cost), {
+  return css(el("div", { attrs: { "data-now": run.id, "data-state": run.state } }, glyph, rowBody(title, meta)), {
+    ...ROW,
     display: "flex",
     "align-items": "center",
     gap: "12px",
-    padding: "0 14px",
-    height: "44px",
     background: "rgba(61,139,255,.06)",
-    "border-bottom": "1px solid var(--seam)",
   });
 }
 
@@ -725,49 +717,32 @@ export function nowSection(s: Snapshot, feed: FeedState, now: number, layout: La
   return pagerLayout ? pagerSection(id, "now", "16px 16px 4px", head, body) : section(id, "now", head, body);
 }
 
-/** One queued issue: issue, source, title, and its first reason in words. */
-function nextRow(entry: ReturnType<typeof nextView>[number], layout: Layout): HTMLElement {
+/** One queued issue: the title over one muted line with the issue and its first reason in words. */
+function nextRow(entry: NextEntry, layout: Layout): HTMLElement {
   const pagerLayout = layout === "pager";
   const { item } = entry;
-  const token = pagerLayout
-    ? issueToken(item.issue, "queued", item.repo)
-    : css(issueTokenWithHover(queuedHover(item), { badge: false }), { "justify-self": "start" });
-  const title = css(el("span", { attrs: { title: item.issue.title, "data-part": "title" } }, item.issue.title), {
-    "font-size": pagerLayout ? "14px" : "13px",
-    color: "var(--text-2)",
-    ...(pagerLayout ? WRAP : { ...CLIP, flex: "1" }),
-  });
+  const title = rowTitle(item.issue.title, "var(--text-1)", pagerLayout);
   const reasonLine = entry.reason === null ? null : `${entry.reason}${entry.more > 0 ? ` · +${entry.more} more` : ""}`;
-  const reason = reasonLine
-    ? css(el("span", { attrs: { "data-part": "reason", title: item.reasons.map((r) => r.detail).join("; ") } }, reasonLine), {
-        ...MONO,
-        "font-size": "11.5px",
-        color: "var(--text-2)",
-        ...(pagerLayout ? WRAP : { ...CLIP, "max-width": "46%" }),
-      })
-    : null;
-  const props = { "data-queued": `${item.repo}#${item.issue.number}` };
-  if (pagerLayout) {
-    const top = css(el("div", {}, statusGlyph("queued"), token, sourceTag(entry.source)), { display: "flex", "align-items": "center", gap: "8px" });
-    return css(el("div", { attrs: props }, top, title, reason), {
-      padding: "12px",
-      display: "flex",
-      "flex-direction": "column",
-      gap: "6px",
-      "border-bottom": "1px solid var(--seam)",
-    });
-  }
-  return css(el("div", { attrs: props }, token, sourceTag(entry.source), title, reason), {
+  const reason = reasonLine ? metaPart("reason", reasonLine) : null;
+  if (reason) reason.setAttribute("title", item.reasons.map((r) => r.detail).join("; "));
+  const meta = metaLine(issueLinkWithHover(queuedHover(item)), [reason], pagerLayout);
+  return css(el("div", { attrs: { "data-queued": `${item.repo}#${item.issue.number}` } }, rowBody(title, meta)), {
+    ...ROW,
     display: "flex",
     "align-items": "center",
     gap: "12px",
-    padding: "0 14px",
-    height: "44px",
-    "border-bottom": "1px solid var(--seam)",
   });
 }
 
-/** Next: `factory.queue` in order, each with its first reason. */
+/** A source's header row on a combined feed: "factory · 4". */
+function sourceHead(group: NextGroup): HTMLElement {
+  return css(
+    el("div", { attrs: { "data-part": "source-head", "data-source": group.source ?? "" } }, css(el("span", {}, group.source ?? ""), { color: "var(--text-1)", "font-weight": "500" }), ` · ${group.total}`),
+    { padding: "12px 14px 0", "font-size": "12px", color: "var(--text-2)" },
+  );
+}
+
+/** Next: `factory.queue` in order, each with its first reason; on a combined feed, grouped by source. */
 export function nextSection(s: Snapshot, feed: FeedState, layout: Layout): HTMLElement {
   const lost = feed.state === "lost";
   const pagerLayout = layout === "pager";
@@ -778,15 +753,20 @@ export function nextSection(s: Snapshot, feed: FeedState, layout: Layout): HTMLE
   const head = (pagerLayout ? pagerHead : sectionHead)(id, "Next", count);
 
   const panel = css(el("div", { class: "oc-panel", attrs: { "data-part": "next" } }), { display: "flex", "flex-direction": "column" });
-  for (const entry of entries.slice(0, NEXT_ROWS)) append(panel, nextRow(entry, layout));
+  const more = (hidden: number) => {
+    const link = hidden > 0 ? textLink(`${hidden} more`, QUEUE_URL) : null;
+    return link ? css(link, { ...MONO, "align-self": "flex-start", margin: "0 14px 10px" }) : null;
+  };
+  for (const group of nextGroups(entries, NEXT_PER_SOURCE, NEXT_ROWS)) {
+    if (group.source !== null) append(panel, sourceHead(group));
+    for (const entry of group.shown) append(panel, nextRow(entry, layout));
+    append(panel, more(group.hidden));
+  }
   if (entries.length === 0) {
     append(panel, css(el("span", { class: "oc-alarm__meta", attrs: { "data-part": "next-empty" } }, "Nothing queued."), { padding: "12px 14px" }));
   }
-  const hidden = entries.length - NEXT_ROWS;
-  const more = hidden > 0 ? textLink(`${hidden} more queued`, QUEUE_URL) : null;
-  if (more) css(more, { ...MONO, "align-self": "flex-start" });
   const body = degraded(panel, lost);
-  return pagerLayout ? pagerSection(id, "next", "4px 16px", head, body, more) : section(id, "next", head, body, more);
+  return pagerLayout ? pagerSection(id, "next", "4px 16px", head, body) : section(id, "next", head, body);
 }
 
 // ---- Layouts ---------------------------------------------------------------
@@ -945,8 +925,6 @@ function pagerWaiting(s: Snapshot, feed: FeedState, now: number): HTMLElement {
   return pagerSection("oc-waiting-h-pager", "waiting", "16px", head, ...cards);
 }
 
-const WRAP = { "overflow-wrap": "anywhere", "min-width": "0" };
-
 /** "standard-medium · claude-sonnet-4.5 · budget 61%", or "escalated → …" for an escalated run. */
 export function pagerProfileLine(run: Run): string {
   const parts = [`${run.escalated ? "escalated → " : ""}${run.profile}`, run.model];
@@ -972,27 +950,24 @@ function pagerStopLog(run: Run, lost: boolean, stops: StopView): HTMLElement[] {
 }
 
 /**
- * A running run, expanded: state, issue, elapsed and cost; the title; profile,
- * model and budget use; PR and Log links and Hold to stop (44px), then the stop
- * log while it stops.
+ * A running run, expanded: state and title, one muted line with the issue,
+ * elapsed, cost, profile, model and budget use, then the PR and Log links and
+ * Hold to stop (44px), then the stop log while it stops.
  */
 function pagerRunningRow(s: Snapshot, run: Run, feed: FeedState, now: number, stops: StopView): HTMLElement {
   const lost = feed.state === "lost";
   const asOf = lost && feed.lastFreshAt !== null ? feed.lastFreshAt : now;
   const glyph = statusGlyph(run.state, lost ? "running?" : run.state);
   if (lost) css(glyph, { opacity: ".6" });
-  const figures = stale(
-    css(el("span", { attrs: { "data-part": "figures" } }, `${duration(elapsedMinutes(run, asOf))} · ${run.costUsd === null ? "·" : usd(run.costUsd)}`), {
-      ...MONO,
-      color: "var(--text-2)",
-      "margin-left": "auto",
-      "white-space": "nowrap",
-    }),
-    lost,
+  const meta = metaLine(
+    issueLink(run.issue, run.repo),
+    [
+      stale(metaPart("figures", `${duration(elapsedMinutes(run, asOf))} · ${run.costUsd === null ? "·" : usd(run.costUsd)}`), lost),
+      metaPart("profile", pagerProfileLine(run)),
+    ],
+    true,
   );
-  const top = css(el("div", {}, glyph, issueToken(run.issue, run.state, run.repo), figures), { display: "flex", "align-items": "center", gap: "8px" });
-  const title = css(el("span", {}, run.issue.title), { "font-size": "14px", ...WRAP });
-  const meta = css(el("span", { class: "oc-alarm__meta", attrs: { "data-part": "profile" } }, pagerProfileLine(run)), WRAP);
+  const top = css(el("div", {}, glyph, rowBody(rowTitle(run.issue.title, "var(--text-1)", true), meta)), { display: "flex", "align-items": "center", gap: "12px" });
 
   const actions = css(el("div", {}), { display: "flex", "align-items": "center", gap: "10px", "flex-wrap": "wrap" });
   const links = [run.prUrl ? textLink("PR", run.prUrl) : textLink("Issue", run.issue.url), textLink("Log", run.logUrl, { log: true })];
@@ -1002,45 +977,32 @@ function pagerRunningRow(s: Snapshot, run: Run, feed: FeedState, now: number, st
     append(actions, css(button, { "margin-left": "auto", height: "44px", "min-height": "44px", "border-radius": "22px" }));
   }
 
-  const row = css(el("div", { attrs: { "data-run": run.id, "data-state": run.state } }, top, title, meta, actions, ...pagerStopLog(run, lost, stops)), {
-    padding: "12px",
+  return css(el("div", { attrs: { "data-run": run.id, "data-state": run.state } }, top, actions, ...pagerStopLog(run, lost, stops)), {
+    ...ROW,
     display: "flex",
     "flex-direction": "column",
     gap: "10px",
-    "border-bottom": "1px solid var(--seam)",
   });
-  return row;
 }
 
-/** Any other run, on one line: state, issue, title, cost (or who stopped it and when). */
+/** Any other run: state and title, then one muted line with the issue and its cost (or who stopped it and when). */
 function pagerRow(run: Run, lost: boolean, stops: StopView): HTMLElement {
-  const title = css(el("span", { attrs: { title: run.issue.title } }, run.issue.title), {
-    "font-size": "13px",
-    color: "var(--text-2)",
-    flex: "1",
-    "min-width": "0",
-    "white-space": "nowrap",
-    overflow: "hidden",
-    "text-overflow": "ellipsis",
-  });
   const stoppedBy = run.state === "stopped" && run.stoppedBy !== null;
-  const right = stoppedBy
-    ? css(mono(`@${run.stoppedBy}${run.stoppedAt === null ? "" : ` ${clock(run.stoppedAt)}`}`, "var(--text-3)"), { "font-size": "11px" })
-    : mono(run.costUsd === null ? "·" : usd(run.costUsd));
-  right.setAttribute("data-part", stoppedBy ? "stopped-by" : "cost");
-  css(right, { "white-space": "nowrap" });
-  const line = css(el("div", {}, statusGlyph(run.state), issueToken(run.issue, run.state, run.repo), title, right), {
+  const last = metaPart(
+    stoppedBy ? "stopped-by" : "cost",
+    stoppedBy ? `@${run.stoppedBy}${run.stoppedAt === null ? "" : ` ${clock(run.stoppedAt)}`}` : run.costUsd === null ? "·" : usd(run.costUsd),
+  );
+  const meta = metaLine(issueLink(run.issue, run.repo), [last], true);
+  const line = css(el("div", {}, statusGlyph(run.state), rowBody(rowTitle(run.issue.title, "var(--text-2)", true), meta)), {
     display: "flex",
     "align-items": "center",
-    gap: "8px",
-    "min-height": "20px",
+    gap: "12px",
   });
   return css(el("div", { attrs: { "data-run": run.id, "data-state": run.state } }, line, ...pagerStopLog(run, lost, stops)), {
-    padding: "12px",
+    ...ROW,
     display: "flex",
     "flex-direction": "column",
     gap: "10px",
-    "border-bottom": "1px solid var(--seam)",
   });
 }
 
@@ -1057,8 +1019,8 @@ function pagerRuns(s: Snapshot, feed: FeedState, now: number, stops: StopView): 
   const lost = feed.state === "lost";
   const runs = runsView(s.runs);
   const running = runs.filter((r) => r.state === "running").length;
-  const cap = lost ? "LAST KNOWN" : `LAST 24 H · ${running} RUNNING`;
-  const head = pagerHead("oc-runs-h-pager", "Runs", el("span", { class: "oc-cap", attrs: { "data-part": "runs-cap" } }, cap));
+  const cap = lost ? "Last known" : `Last 24 hours · ${running} running`;
+  const head = pagerHead("oc-runs-h-pager", "Runs", sectionLabel(cap, { "data-part": "runs-cap" }));
 
   const shown = runs.slice(0, RUN_ROWS);
   const panel = css(el("div", { class: "oc-panel" }), { display: "flex", "flex-direction": "column" });
