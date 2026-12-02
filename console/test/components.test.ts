@@ -88,7 +88,7 @@ describe("run data renders as text", () => {
     const s = fixture("working");
     const r = { ...run(s, 42), issue: { ...run(s, 42).issue, title: XSS } };
     const wrap = mount(issueTokenWithHover(runHover(r, NOW), { open: true }));
-    expect(text(wrap.querySelector(".oc-hover__title"))).toBe(`#42 ${XSS}`);
+    expect(text(wrap.querySelector(".oc-hover__title"))).toBe(`secure-agent-workflow #42 ${XSS}`);
     expectNoInjectedMarkup(wrap);
   });
 
@@ -173,7 +173,7 @@ describe("links", () => {
     c.item.failedCheck = { name: "lint", url: "javascript:alert(1)" };
     const node = mount(alarmCard(c, { now: NOW }));
     expect(hrefs(node)).toEqual(["https://github.com/danjamk/agent-testbed/pull/54"]);
-    const token = mount(issueToken({ number: 1, url: "javascript:alert(1)" }, "running"));
+    const token = mount(issueToken({ number: 1, url: "javascript:alert(1)" }, "running", "o/r"));
     expect(token.tagName).toBe("SPAN");
   });
 
@@ -257,11 +257,21 @@ describe("IssueToken", () => {
     ["merged", "oc-token oc-token--merged"],
     ["stopped", "oc-token oc-token--stopped"],
   ];
+  it("labels the same number from two repos with distinct repo tokens and links", () => {
+    const a = issueToken({ number: 9, url: "https://github.com/o/reference-build/issues/9" }, "running", "o/reference-build");
+    const b = issueToken({ number: 9, url: "https://github.com/o/agent-testbed/issues/9" }, "running", "o/agent-testbed");
+    expect(a.textContent).toBe("reference-build #9");
+    expect(b.textContent).toBe("agent-testbed #9");
+    expect(a.querySelector(".oc-repo")?.textContent).toBe("reference-build");
+    expect(a.getAttribute("href")).toBe("https://github.com/o/reference-build/issues/9");
+    expect(b.getAttribute("href")).toBe("https://github.com/o/agent-testbed/issues/9");
+  });
+
   for (const [state, cls] of treatments) {
     it(`treats a ${state} token as ${cls}`, () => {
-      const node = issueToken({ number: 42, url: "https://github.com/o/r/issues/42" }, state);
+      const node = issueToken({ number: 42, url: "https://github.com/o/r/issues/42" }, state, "o/r");
       expect(node.className).toBe(cls);
-      expect(node.textContent).toBe("#42");
+      expect(node.textContent).toBe("r #42");
       expect(node.getAttribute("href")).toBe("https://github.com/o/r/issues/42");
     });
   }
@@ -342,8 +352,8 @@ describe("AlarmCard", () => {
     expect(text(node.querySelector(".oc-alarm__title"))).toBe(
       "The smoke test needs a health endpoint path. Use /health or /api/health?",
     );
-    expect(text(node.querySelector(".oc-alarm__meta"))).toBe("#48 Preview deploy smoke test · reference-build · area:deploy");
-    expect(text(node.querySelector(".oc-alarm__meta b"))).toBe("#48");
+    expect(text(node.querySelector(".oc-alarm__meta"))).toBe("reference-build #48 Preview deploy smoke test · area:deploy");
+    expect(text(node.querySelector(".oc-alarm__meta b"))).toBe("reference-build #48");
     const actions = [...node.querySelectorAll(".oc-alarm__actions a")];
     expect(actions.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
       ["Reply in GitHub", "https://github.com/danjamk/reference-build/issues/48#issuecomment-1001"],
@@ -368,7 +378,7 @@ describe("AlarmCard", () => {
     expect(tagEl.textContent).toBe("TIER 2");
     expect(text(node.querySelector(".oc-alarm__kind"))).toBe("approval in GitHub");
     expect(text(node.querySelector(".oc-alarm__age"))).toBe("12m");
-    expect(text(node.querySelector(".oc-alarm__title"))).toBe("#47 Add zod for request validation");
+    expect(text(node.querySelector(".oc-alarm__title"))).toBe("secure-agent-workflow #47 Add zod for request validation");
     expect(text(node.querySelector(".oc-alarm__meta"))).toBe("adds a dependency · checks 9/9 · package.json, pnpm-lock.yaml");
     const links = [...node.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href"), a.className]);
     expect(links).toEqual([
@@ -392,7 +402,7 @@ describe("AlarmCard", () => {
     expect(tagEl.style.getPropertyValue("background")).toContain("var(--failed)");
     expect(text(node.querySelector(".oc-alarm__kind"))).toBe("gate failed after escalation");
     expect(text(node.querySelector(".oc-alarm__age"))).toBe("31m");
-    expect(text(node.querySelector(".oc-alarm__title"))).toBe("#46 Theme toggle on settings");
+    expect(text(node.querySelector(".oc-alarm__title"))).toBe("agent-testbed #46 Theme toggle on settings");
     expect(text(node.querySelector(".oc-alarm__meta"))).toBe("lint failed · frontier-medium · 2 runs · $9.06");
     expect([...node.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
       ["Check run", "https://github.com/danjamk/agent-testbed/pull/54/checks"],

@@ -19,6 +19,7 @@ import {
   alarmCard,
   bulletBar,
   feedStatus,
+  issueRef,
   issueToken,
   issueTokenWithHover,
   logView,
@@ -289,12 +290,15 @@ function elapsedMinutes(run: Run, asOf: number): number {
   return (end - Date.parse(run.startedAt)) / MINUTE;
 }
 
-const COLUMNS = "96px 52px minmax(0, 1fr) 64px 172px 60px 84px 128px";
+/** The runs grid. Every row is its own grid, so the issue column is one width for the whole table, from its longest label. */
+function columns(issueCh: number): string {
+  return `96px max(52px, ${issueCh + 2}ch) minmax(0, 1fr) 64px 172px 60px 84px 128px`;
+}
 
-function gridRow(cells: Child[], props: Record<string, string>): HTMLElement {
+function gridRow(cells: Child[], issueCh: number, props: Record<string, string>): HTMLElement {
   return css(el("div", { attrs: { role: "row" } }, ...cells), {
     display: "grid",
-    "grid-template-columns": COLUMNS,
+    "grid-template-columns": columns(issueCh),
     gap: "10px",
     "align-items": "center",
     padding: "0 14px",
@@ -311,7 +315,7 @@ function waitReasons(s: Snapshot, run: Run): WaitReason[] {
 }
 
 /** One desktop run row, plus its stop log when a stop is under way or done. */
-function runRow(s: Snapshot, run: Run, feed: FeedState, now: number): HTMLElement[] {
+function runRow(s: Snapshot, run: Run, feed: FeedState, now: number, issueCh: number): HTMLElement[] {
   const lost = feed.state === "lost";
   const running = run.state === "running";
   // While lost, a running run's elapsed time is only known up to the last fresh data.
@@ -377,7 +381,7 @@ function runRow(s: Snapshot, run: Run, feed: FeedState, now: number): HTMLElemen
     stale(cost, lost);
   }
 
-  const row = gridRow([cell(glyph), token, title, elapsed, profile, cost, links, stop], {
+  const row = gridRow([cell(glyph), token, title, elapsed, profile, cost, links, stop], issueCh, {
     height: running ? "52px" : "44px",
     ...(running ? { background: "rgba(61,139,255,.06)" } : {}),
   });
@@ -417,11 +421,11 @@ export function runsSection(s: Snapshot, feed: FeedState, now: number): HTMLElem
     const c = el("span", { class: "oc-cap", attrs: { role: "columnheader" } }, t);
     return i === 5 ? css(c, { "text-align": "right" }) : c;
   });
-  append(panel, gridRow(caps, { padding: "8px 14px" }));
-
   const shown = runs.slice(0, RUN_ROWS);
   const hidden = runs.slice(RUN_ROWS);
-  for (const run of shown) append(panel, ...runRow(s, run, feed, now));
+  const issueCh = Math.max(0, ...shown.map((r) => issueRef(r.repo, r.issue.number).length));
+  append(panel, gridRow(caps, issueCh, { padding: "8px 14px" }));
+  for (const run of shown) append(panel, ...runRow(s, run, feed, now, issueCh));
   if (shown.length === 0) {
     append(panel, css(el("div", { class: "oc-alarm__meta" }, "No runs in the last 24 hours."), { padding: "14px" }));
   }
@@ -461,10 +465,12 @@ function spendSection(s: Snapshot, feed: FeedState, now: number): HTMLElement {
     gap: "10px",
   });
   const max = costs.top[0]?.costUsd ?? 0;
+  // Each bar is its own grid: one label width for all, so the fills share a scale.
+  const labelCh = Math.max(0, ...costs.top.map((t) => issueRef(t.run.repo, t.run.issue.number).length));
   for (const { run, costUsd } of costs.top) {
     const zone = COST_ZONE[run.state];
-    const bar = bulletBar(`#${run.issue.number}`, usd(costUsd), { value: max > 0 ? costUsd / max : 0, ...(zone ? { zone } : {}) });
-    css(bar, { "grid-template-columns": "52px 1fr 52px" });
+    const bar = bulletBar(issueRef(run.repo, run.issue.number), usd(costUsd), { value: max > 0 ? costUsd / max : 0, ...(zone ? { zone } : {}) });
+    css(bar, { "grid-template-columns": `max(52px, ${labelCh + 2}ch) 1fr 52px` });
     append(byRun, bar);
   }
   if (costs.runs.length === 0) append(byRun, el("span", { class: "oc-alarm__meta" }, "No runs today."));
@@ -503,7 +509,7 @@ function nowRow(s: Snapshot, run: Run, feed: FeedState, now: number, layout: Lay
   const pagerLayout = layout === "pager";
   const glyph = statusGlyph(run.state, lost ? "running?" : run.state);
   const token = pagerLayout
-    ? issueToken(run.issue, run.state)
+    ? issueToken(run.issue, run.state, run.repo)
     : css(issueTokenWithHover(runHover(run, asOf, waitReasons(s, run))), { "justify-self": "start" });
   const title = css(el("span", { attrs: { title: run.issue.title, "data-part": "title" } }, run.issue.title), {
     "font-size": pagerLayout ? "14px" : "13px",
@@ -576,7 +582,7 @@ function nextRow(entry: ReturnType<typeof nextView>[number], layout: Layout): HT
   const pagerLayout = layout === "pager";
   const { item } = entry;
   const token = pagerLayout
-    ? issueToken(item.issue, "queued")
+    ? issueToken(item.issue, "queued", item.repo)
     : css(issueTokenWithHover(queuedHover(item), { badge: false }), { "justify-self": "start" });
   const title = css(el("span", { attrs: { title: item.issue.title, "data-part": "title" } }, item.issue.title), {
     "font-size": pagerLayout ? "14px" : "13px",
@@ -817,7 +823,7 @@ function pagerRunningRow(s: Snapshot, run: Run, feed: FeedState, now: number): H
     }),
     lost,
   );
-  const top = css(el("div", {}, glyph, issueToken(run.issue, run.state), figures), { display: "flex", "align-items": "center", gap: "8px" });
+  const top = css(el("div", {}, glyph, issueToken(run.issue, run.state, run.repo), figures), { display: "flex", "align-items": "center", gap: "8px" });
   const title = css(el("span", {}, run.issue.title), { "font-size": "14px", ...WRAP });
   const meta = css(el("span", { class: "oc-alarm__meta", attrs: { "data-part": "profile" } }, pagerProfileLine(run)), WRAP);
 
@@ -857,7 +863,7 @@ function pagerRow(run: Run, lost: boolean): HTMLElement {
     : mono(run.costUsd === null ? "·" : usd(run.costUsd));
   right.setAttribute("data-part", stoppedBy ? "stopped-by" : "cost");
   css(right, { "white-space": "nowrap" });
-  const line = css(el("div", {}, statusGlyph(run.state), issueToken(run.issue, run.state), title, right), {
+  const line = css(el("div", {}, statusGlyph(run.state), issueToken(run.issue, run.state, run.repo), title, right), {
     display: "flex",
     "align-items": "center",
     gap: "8px",

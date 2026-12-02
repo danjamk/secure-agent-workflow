@@ -68,7 +68,7 @@ function desktop(name: string, state: "live" | "lost" = "live"): { s: Snapshot; 
 const text = (node: Element | null | undefined) => node?.textContent ?? "";
 const q = (page: Element, selector: string) => page.querySelector<HTMLElement>(selector);
 const runRows = (page: Element) => [...page.querySelectorAll<HTMLElement>('[data-section="runs"] [data-run]')];
-const row = (page: Element, issue: number) => runRows(page).find((r) => text(r.querySelector(".oc-token")) === `#${issue}`)!;
+const row = (page: Element, issue: number) => runRows(page).find((r) => text(r.querySelector(".oc-token")) .endsWith(`#${issue}`))!;
 /** The dial's readout: the gauge's own text, not a run's cost. */
 const gaugeText = (page: Element) => text(q(page, '[data-section="spend"] .oc-gauge'));
 
@@ -136,6 +136,14 @@ describe("the working fixture", () => {
       expect(r.style.getPropertyValue("height")).toBe(running ? "52px" : "44px");
       expect(r.style.getPropertyValue("background") !== "").toBe(running);
     }
+  });
+
+  it("sizes the issue column to its repo label", () => {
+    const { page } = desktop("working");
+    const cols = row(page, 42).style.getPropertyValue("grid-template-columns");
+    expect(cols).toMatch(/max\(52px, \d+ch\)/);
+    const heads = page.querySelector('[role="row"]') as HTMLElement;
+    expect(heads.style.getPropertyValue("grid-template-columns")).toBe(cols);
   });
 
   it("fills every column of a running row", () => {
@@ -318,7 +326,7 @@ describe("the hover card", () => {
     const card = wrap.querySelector<HTMLElement>(".oc-hover")!;
     const token = wrap.querySelector<HTMLElement>(".oc-token")!;
     expect(token.getAttribute("aria-describedby")).toBe(card.id);
-    expect(text(card)).toContain("#42 Snapshot the run profile at dispatch");
+    expect(text(card)).toContain("secure-agent-workflow #42 Snapshot the run profile at dispatch");
 
     token.focus();
     expect(card.classList.contains("oc-hover--open")).toBe(true);
@@ -417,7 +425,7 @@ describe("the pager", () => {
     expect(text(q(r42, '[data-part="stopped-by"]'))).toBe("@danjamk 14:21");
     expect(r42.querySelector("button")).toBeNull();
     expect(r42.querySelectorAll('[data-part="stop-log"] .oc-log__step')).toHaveLength(3);
-    expect(runningRows(page).map((r) => text(r.querySelector(".oc-token")))).toEqual(["#50"]);
+    expect(runningRows(page).map((r) => text(r.querySelector(".oc-token")))).toEqual(["secure-agent-workflow #50"]);
   });
 
   it("shows a stopping run's log under its disabled Stop", () => {
@@ -635,7 +643,7 @@ for (const layout of ["desktop", "pager"] as const) {
     it("lists the queue in order with the first reason in words, and how many more", () => {
       const { page } = render("combined-running");
       const rs = nextRows(page);
-      expect(rs.map((r) => compact(q(r, ".oc-token")))).toEqual(["#43", "#44", "#51", "#52", "#53", "#54"]);
+      expect(rs.map((r) => compact(q(r, ".oc-token")))).toEqual(["secure-agent-workflow #43", "secure-agent-workflow #44", "reference-build #51", "agent-testbed #52", "agent-testbed #53", "reference-build #54"]);
       expect(rs.map((r) => compact(q(r, '[data-part="reason"]')))).toEqual([
         "waiting for #42 · +1 more",
         "area:orchestrator held by #42 · +1 more",
