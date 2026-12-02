@@ -520,7 +520,9 @@ export function alarmCard(c: WaitingCard, options: AlarmOptions): HTMLElement {
           ]),
         ],
         actions: item.action
-          ? [primary(item, "Check run", item.failedCheck?.url), item.pr && item.failedCheck ? textLink("PR", item.pr.url) : null]
+          ? item.failedCheck
+          ? [primary(item, "Check run", item.failedCheck.url), item.pr ? textLink("PR", item.pr.url) : null]
+          : [primary(item, "PR", item.pr?.url)]
           : [linkOut("Check run", item.failedCheck?.url), linkOut("PR", item.pr?.url)],
       });
     }

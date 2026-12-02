@@ -110,6 +110,16 @@ describe("run data renders as text", () => {
     expect(links[1]?.textContent).toMatch(/^PR/);
   });
 
+  it("falls back to the PR on a failed card with an action and no failed check", () => {
+    const failed = cards("waiting-ranked").find((c) => c.kind === "failed");
+    if (!failed || failed.kind !== "failed") throw new Error("no failed card");
+    failed.item.failedCheck = null;
+    const node = mount(alarmCard(failed, { now: NOW }));
+    const links = [...node.querySelectorAll(".oc-alarm__actions a")] as HTMLAnchorElement[];
+    expect(links).toHaveLength(1);
+    expect(links[0]!.getAttribute("href")).toBe(failed.item.pr?.url);
+  });
+
   it("renders a card as today without action and priority", () => {
     const node = mount(alarmCard(cardOf("working", "approval"), { now: NOW }));
     expect(node.querySelector("[data-part=position]")).toBeNull();
