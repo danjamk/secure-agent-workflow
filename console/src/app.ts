@@ -291,7 +291,7 @@ function elapsedMinutes(run: Run, asOf: number): number {
 }
 
 /** The runs grid's fixed column widths in px; the issue column comes from its longest label and the title is flexible. */
-export const RUN_COLUMNS = { state: 96, elapsed: 64, profile: 128, cost: 60, links: 84, stop: 84 } as const;
+export const RUN_COLUMNS = { state: 96, elapsed: 64, profile: 172, cost: 60, links: 84, stop: 128 } as const;
 /** The title never gets less than this; the table scrolls sideways in a narrower column instead of squeezing it away. */
 export const TITLE_MIN = 160;
 const GRID_GAP = 10;
@@ -979,7 +979,14 @@ export function wireHoverCards(root: HTMLElement): void {
   for (const wrap of root.querySelectorAll<HTMLElement>(".oc-tokenwrap")) {
     const card = wrap.querySelector<HTMLElement>(".oc-hover");
     if (!card) continue;
-    const open = () => card.classList.add("oc-hover--open");
+    const open = () => {
+      // Fixed, so the runs panel's sideways scroll doesn't clip or scroll the card.
+      const r = wrap.getBoundingClientRect();
+      card.style.position = "fixed";
+      card.style.top = `${r.bottom + 8}px`;
+      card.style.left = `${r.left}px`;
+      card.classList.add("oc-hover--open");
+    };
     const close = () => card.classList.remove("oc-hover--open");
     wrap.addEventListener("mouseenter", open);
     wrap.addEventListener("mouseleave", () => {
