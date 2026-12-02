@@ -18,6 +18,7 @@ import { runsChart } from "./chart.js";
 import { getFactory, getRuns, getWaiting, type Factory, type Fetch, type Run, type Runs, type Waiting } from "./api.js";
 import {
   alarmCard,
+  apiEquivalentCap,
   bulletBar,
   feedStatus,
   issueRef,
@@ -30,6 +31,8 @@ import {
   statusGlyph,
   stopSequence,
   textLink,
+  subscriptionBlock,
+  useBySource,
   usd,
   type BulletZone,
   type LogStepData,
@@ -47,7 +50,9 @@ import {
   nowView,
   pauseText,
   runsView,
+  shareView,
   spendView,
+  subscriptionView,
   utcClock,
   waitingView,
   type FeedState,
@@ -552,7 +557,7 @@ export function runsSection(s: Snapshot, feed: FeedState, now: number, stops: St
     "overflow-x": "auto",
   });
   const caps = ["STATE", "ISSUE", "TITLE", "ELAPSED", "PROFILE · MODEL", "COST", "LINKS", ""].map((t, i) => {
-    const c = css(el("span", { class: "oc-cap", attrs: { role: "columnheader" } }, t), {
+    const c = css(el("span", { class: "oc-cap", attrs: { role: "columnheader" } }, t === "COST" ? apiEquivalentCap("API COST", { edge: "right" }) : t), {
       "min-width": "0",
       overflow: "hidden",
       "white-space": "nowrap",
@@ -598,7 +603,7 @@ function spendSection(s: Snapshot, feed: FeedState, now: number): HTMLElement {
   css(gauge, { width: "auto" });
 
   const costs = costView(s.runs, s.factory);
-  const byRun = css(el("div", { class: "oc-panel", attrs: { "data-part": "by-run" } }, el("span", { class: "oc-cap" }, "BY RUN TODAY")), {
+  const byRun = css(el("div", { class: "oc-panel", attrs: { "data-part": "by-run" } }, apiEquivalentCap("API-EQUIVALENT BY RUN TODAY")), {
     padding: "14px",
     display: "flex",
     "flex-direction": "column",
@@ -626,7 +631,9 @@ function spendSection(s: Snapshot, feed: FeedState, now: number): HTMLElement {
     );
   }
 
-  return section("oc-spend-h", "spend", sectionHead("oc-spend-h", "Spend today"), gauge, degraded(byRun, lost));
+  const subscription = degraded(subscriptionBlock(subscriptionView(s.factory, now)), lost);
+  const shares = useBySource(shareView(s.factory));
+  return section("oc-spend-h", "spend", sectionHead("oc-spend-h", "Spend today"), gauge, subscription, shares && degraded(shares, lost), degraded(byRun, lost));
 }
 
 // ---- Now and Next ----------------------------------------------------------
@@ -1076,13 +1083,15 @@ export function renderPager(s: Snapshot | null, feed: FeedState, now: number, st
   }
   const lost = feed.state === "lost";
   const strip = degraded(spendStrip(spendView(s.factory, now)), lost);
+  const subscription = degraded(subscriptionBlock(subscriptionView(s.factory, now)), lost);
+  const shares = useBySource(shareView(s.factory));
   append(
     root,
     nowSection(s, feed, now, "pager"),
     pagerWaiting(s, feed, now),
     nextSection(s, feed, "pager"),
     pagerRuns(s, feed, now, stops),
-    pagerSection("oc-spend-h-pager", "spend", "4px 16px 24px", pagerHead("oc-spend-h-pager", "Spend today"), strip),
+    pagerSection("oc-spend-h-pager", "spend", "4px 16px 24px", pagerHead("oc-spend-h-pager", "Spend today"), strip, subscription, shares && degraded(shares, lost)),
   );
   return root;
 }
@@ -1234,7 +1243,8 @@ export function startApp(options: AppOptions): App {
     const focused = focusables.indexOf(document.activeElement as HTMLElement);
 
     const view = layout() === "pager" ? renderPager(snapshot, f, t, stops.view) : renderDesktop(snapshot, f, t, stops.view, columns());
-    if (layout() === "desktop") wireHoverCards(view);
+    // The pager has no issue hover cards, but its API-equivalent captions open theirs the same way.
+    wireHoverCards(view);
     root.replaceChildren(view);
     renderedKey = key;
 

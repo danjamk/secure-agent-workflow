@@ -12,7 +12,15 @@
  */
 import type { Factory, Run, RunState, WaitReasonKind } from "./api.js";
 import { append, el, githubHref, logHref, OUT_ATTRS, svg, type Child } from "./dom.js";
-import { duration, utcClock, type FeedState, type WaitingCard } from "./view.js";
+import {
+  API_EQUIVALENT_NOTE,
+  duration,
+  utcClock,
+  type FeedState,
+  type ShareSegment,
+  type SubscriptionView,
+  type WaitingCard,
+} from "./view.js";
 
 const MINUTE = 60_000;
 
@@ -738,4 +746,98 @@ export function stopControl(issue: number, state: StopState, options: { large?: 
 /** What a live region announces on each change; nothing for idle and holding. */
 export function stopAnnouncement(issue: number, state: StopState): string | null {
   return state.kind === "stopping" ? `Stopping run ${issue}` : state.kind === "stopped" ? `Run ${issue} stopped` : null;
+}
+
+// ---- API-equivalent label --------------------------------------------------
+
+let hintIds = 0;
+
+/**
+ * A caption that says what its dollars mean: the text, with the one-line
+ * explanation (`API_EQUIVALENT_NOTE`) in an `oc-hover` card on hover and on
+ * keyboard focus. It's an `oc-tokenwrap`, so `wireHoverCards` opens the card on hover
+ * and focus, and lifts it clear of a scrolling panel; on hover devices the CSS shows it too.
+ * `edge: "right"` lines the card's right edge up with the caption's.
+ */
+export function apiEquivalentCap(text: string, options: { edge?: "left" | "right" } = {}): HTMLElement {
+  const id = `oc-hint-${++hintIds}`;
+  const edge = options.edge ?? "left";
+  const cap = el("span", { class: "oc-cap oc-hint", attrs: { tabindex: 0, "aria-describedby": id } }, text);
+  style(cap, { cursor: "help", "border-bottom": "1px dotted var(--text-3)" });
+  const card = el("div", { class: "oc-hover", attrs: { role: "tooltip", id, "data-edge": edge } }, el("div", { class: "oc-hover__foot" }, API_EQUIVALENT_NOTE));
+  style(card, edge === "left" ? { left: "0" } : { left: "auto", right: "0" });
+  return el("span", { class: "oc-tokenwrap", attrs: { "data-part": "api-equivalent" } }, cap, card);
+}
+
+// ---- Subscription ----------------------------------------------------------
+
+/**
+ * The spend panel's Subscription block: a source paused for a usage limit with
+ * its countdown, then the last limit hit today (window, when, resets at), or
+ * "No usage limits hit today".
+ */
+export function subscriptionBlock(view: SubscriptionView): HTMLElement {
+  const lines: HTMLElement[] = [];
+  for (const p of view.paused) {
+    const who = p.source ? `${p.source} ` : "";
+    lines.push(
+      el(
+        "span",
+        { class: "oc-alarm__meta", attrs: { "data-part": "usage-pause" } },
+        `▲ ${who}paused at the usage limit · `,
+        el("b", { attrs: { "data-part": "usage-countdown" } }, p.countdown),
+      ),
+    );
+  }
+  if (view.lastHit !== null) {
+    const h = view.lastHit;
+    lines.push(
+      el(
+        "span",
+        { class: "oc-alarm__meta", attrs: { "data-part": "usage-last-hit" } },
+        `Last hit: ${h.window} limit at `,
+        el("b", {}, h.hitText),
+        h.resetsText === null ? "" : " · resets ",
+        h.resetsText === null ? null : el("b", {}, h.resetsText),
+      ),
+    );
+  } else if (view.paused.length === 0) {
+    lines.push(el("span", { class: "oc-alarm__meta", attrs: { "data-part": "usage-none" } }, "No usage limits hit today"));
+  }
+  const block = el("div", { class: "oc-panel", attrs: { "data-part": "subscription" } }, el("span", { class: "oc-cap" }, "SUBSCRIPTION"), ...lines);
+  style(block, { padding: "14px", display: "flex", "flex-direction": "column", gap: "10px" });
+  return block;
+}
+
+// ---- Use by source ---------------------------------------------------------
+
+/** Segment hues, in turn. Status colors stay out: red and amber mean something else here. */
+const SHARE_HUES = ["running", "approval", "waiting", "stopped", "text-2", "text-3"] as const;
+
+/**
+ * Each source's share of today's use as one stacked bar and a legend. The
+ * legend carries the names and percentages, so the hues don't have to.
+ * Null without shares: the feed hasn't got them yet, or nothing was used.
+ */
+export function useBySource(segments: ShareSegment[]): HTMLElement | null {
+  if (segments.length === 0) return null;
+  const bar = el("div", { attrs: { role: "img", "aria-label": `Use by source: ${segments.map((s) => `${s.source} ${s.percent}%`).join(", ")}`, "data-part": "share-bar" } });
+  style(bar, { display: "flex", gap: "2px", height: "14px", "border-radius": "3px", overflow: "hidden", background: "var(--dial-track)" });
+  const legend = el("ul", { attrs: { "data-part": "share-legend" } });
+  style(legend, { margin: "0", padding: "0", "list-style": "none", display: "flex", "flex-direction": "column", gap: "4px" });
+  segments.forEach((seg, i) => {
+    const hue = `var(--${SHARE_HUES[i % SHARE_HUES.length]})`;
+    const piece = el("div", { attrs: { "data-source": seg.source } });
+    style(piece, { flex: `${seg.share} 1 0`, background: hue, "min-width": "2px" });
+    append(bar, piece);
+    const swatch = el("span", { attrs: { "aria-hidden": "true" } });
+    style(swatch, { width: "8px", height: "8px", "border-radius": "2px", background: hue, "flex-shrink": "0" });
+    const row = el("li", { attrs: { "data-source": seg.source } }, swatch, el("span", { class: "oc-alarm__meta" }, seg.source), el("span", { class: "oc-alarm__meta" }, `${seg.percent}%`));
+    style(row, { display: "flex", "align-items": "center", gap: "8px" });
+    style(row.children[2] as HTMLElement, { "margin-left": "auto" });
+    append(legend, row);
+  });
+  const block = el("div", { class: "oc-panel", attrs: { "data-part": "use-by-source" } }, el("span", { class: "oc-cap" }, "USE BY SOURCE TODAY"), bar, legend);
+  style(block, { padding: "14px", display: "flex", "flex-direction": "column", gap: "10px" });
+  return block;
 }

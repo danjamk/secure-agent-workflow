@@ -33,6 +33,10 @@ const NAMES = [
   "combined-running",
   "idle-empty-queue",
   "combined-paused-source",
+  "usage-none",
+  "usage-session-hit",
+  "usage-paused",
+  "usage-by-source",
 ];
 
 function rawFixture(name: string): Raw {
@@ -782,7 +786,8 @@ describe("the runs table's titles and headers (#154)", () => {
       const column = width >= 760 ? width - 56 - 400 - 320 - 40 : width - 32;
       const { s, page } = desktop("working");
       const headers = [...page.querySelectorAll<HTMLElement>('[data-section="runs"] [role="columnheader"]')];
-      expect(headers.map(text).slice(0, 7)).toEqual(["STATE", "ISSUE", "TITLE", "ELAPSED", "PROFILE · MODEL", "COST", "LINKS"]);
+      const label = (h: HTMLElement) => text(h.querySelector(".oc-hint") ?? h);
+      expect(headers.map(label).slice(0, 7)).toEqual(["STATE", "ISSUE", "TITLE", "ELAPSED", "PROFILE · MODEL", "API COST", "LINKS"]);
       const issueCh = Math.max(...runsView(s.runs).slice(0, RUN_ROWS).map((r) => `${r.repo}#${r.issue.number}`.length));
       const boxes = runsLayout(issueCh, column).boxes;
       expect(boxes).toHaveLength(headers.length);

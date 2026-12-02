@@ -9,7 +9,7 @@
  * through the CSSOM (the CSP blocks `style` attributes), and every color is a
  * design token chosen here, never a value from the feed.
  */
-import { usd } from "./components.js";
+import { apiEquivalentCap, usd } from "./components.js";
 import { append, el, svg } from "./dom.js";
 import { utcClock, type SpendView, type SpendZone } from "./view.js";
 
@@ -477,7 +477,7 @@ export function spendGauge(view: SpendView, options: GaugeOptions = {}): HTMLEle
     el(
       "div",
       { class: "oc-gauge__head" },
-      el("span", { class: "oc-cap" }, "SPEND / TODAY"),
+      apiEquivalentCap("API-EQUIVALENT / TODAY"),
       el("div", { class: "oc-seg", attrs: { role: "tablist", "aria-label": "Gauge face" } }, ...tabs),
     ),
     dialFace(view),
@@ -518,6 +518,8 @@ export function spendStrip(view: SpendView): HTMLElement {
   css(of, { "font-family": "var(--font-mono)", "font-size": "12px", color: token("text-2") });
   const head = el("div", {}, value, of);
   css(head, { display: "flex", "align-items": "baseline", "justify-content": "space-between" });
+  const label = apiEquivalentCap("API-EQUIVALENT");
+  css(label, { "align-self": "flex-start" });
 
   const bar = el("div", { class: "oc-bullet__bar" });
   css(bar, { "--safe": share(view.cautionUsd), "--caution": "100%", height: "14px" });
@@ -537,7 +539,8 @@ export function spendStrip(view: SpendView): HTMLElement {
   const burn = burnLine(view);
   const strip = el(
     "div",
-    { class: "oc-well oc-gauge-strip", attrs: { role: "group", "aria-label": "Spend today" } },
+    { class: "oc-well oc-gauge-strip", attrs: { role: "group", "aria-label": "Spend today, API-equivalent" } },
+    label,
     head,
     bar,
     foot,
