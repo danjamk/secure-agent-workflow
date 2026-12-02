@@ -7,7 +7,7 @@
  * per UTC day (ADR-005). Every forecast runs to `spend.resetsAt`, never to the
  * viewer's local midnight, and every clock time here is UTC.
  */
-import type { Factory, Pause, Run, Runs, Waiting, WaitingItem } from "./api.js";
+import type { Factory, Pause, Run, Runs, WaitReasonKind, Waiting, WaitingItem } from "./api.js";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -113,6 +113,94 @@ export function runsView(runs: Runs): Run[] {
     .map((run, i) => ({ run, i }))
     .sort((a, b) => Date.parse(b.run.startedAt) - Date.parse(a.run.startedAt) || a.i - b.i)
     .map(({ run }) => run);
+}
+
+// ---- Now and Next ----------------------------------------------------------
+
+export type NowView = {
+  /** Running runs, longest-running first. */
+  running: Run[];
+  /**
+   * Why nothing starts, for "Nothing running". A combined feed has one entry per
+   * paused source, named; a single-source feed has `factory.pause`, unnamed.
+   */
+  pauses: Array<{ source: string | null; pause: NonNullable<Pause> }>;
+};
+
+export function nowView(runs: Runs, factory: Factory): NowView {
+  const running = runs.runs
+    .map((run, i) => ({ run, i }))
+    .filter(({ run }) => run.state === "running")
+    .sort((a, b) => Date.parse(a.run.startedAt) - Date.parse(b.run.startedAt) || a.i - b.i)
+    .map(({ run }) => run);
+
+  const pauses: NowView["pauses"] = [];
+  if (factory.sources !== null) {
+    for (const s of factory.sources) if (s.pause) pauses.push({ source: s.source, pause: s.pause });
+  } else if (factory.pause) {
+    pauses.push({ source: null, pause: factory.pause });
+  }
+  return { running, pauses };
+}
+
+/** A pause in words: "paused for spend", "paused by the operator: Rotating the agent token". */
+export function pauseText(pause: NonNullable<Pause>): string {
+  if (pause.reason === "spend") return "paused for spend";
+  if (pause.reason === "usage_limit") return "paused at the usage limit";
+  const who = pause.by ? `@${pause.by}` : "the operator";
+  return `paused by ${who}${pause.note ? `: ${pause.note}` : ""}`;
+}
+
+/**
+ * A wait reason in plain words, from the feed's `kind` and `detail`:
+ * "waiting for #158", "area:provision held by #158", "daily spend cap".
+ */
+export function reasonText(reason: { kind: WaitReasonKind; detail: string }): string {
+  const issue = reason.detail.match(/#\d+/)?.[0];
+  const area = reason.detail.match(/area:[\w.-]+/)?.[0];
+  switch (reason.kind) {
+    case "blocker":
+      return issue ? `waiting for ${issue}` : reason.detail;
+    case "area_lock":
+      return area && issue ? `${area} held by ${issue}` : reason.detail;
+    case "slot":
+      return "no free run slot";
+    case "spend":
+      return "daily spend cap";
+    case "paused":
+      return "queue paused";
+    case "other":
+      return reason.detail;
+  }
+}
+
+export type NextEntry = {
+  item: Factory["queue"][number];
+  /** The source it belongs to on a combined feed, else null. */
+  source: string | null;
+  /** The first reason, in words, or null when the feed gave none. */
+  reason: string | null;
+  /** How many more reasons the feed gave. */
+  more: number;
+};
+
+/**
+ * `factory.queue` in the feed's order. A queue entry names its source when the
+ * feed tags it; otherwise, on a combined feed, the source of any run or waiting
+ * item in the same repo.
+ */
+export function nextView(runs: Runs, waiting: Waiting, factory: Factory): NextEntry[] {
+  const bySource = new Map<string, string>();
+  for (const x of [...runs.runs, ...waiting.items]) if (x.source !== undefined && !bySource.has(x.repo)) bySource.set(x.repo, x.source);
+  return factory.queue.map((item) => {
+    const first = item.reasons[0];
+    return {
+      item,
+      source: item.source ?? bySource.get(item.repo) ?? null,
+      reason: first ? reasonText(first) : null,
+      more: Math.max(0, item.reasons.length - 1),
+    };
+  });
 }
 
 // ---- Spend today -----------------------------------------------------------

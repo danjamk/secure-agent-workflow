@@ -45,7 +45,10 @@ async function apiError(promise: Promise<unknown>): Promise<ApiError> {
 describe("the fixtures", () => {
   it("has each state the wave tests against", () => {
     expect(Object.keys(fixtures).sort()).toEqual([
+      "combined-paused-source",
+      "combined-running",
       "healthy",
+      "idle-empty-queue",
       "paused-operator",
       "paused-spend",
       "stopped",

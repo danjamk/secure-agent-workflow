@@ -5,6 +5,10 @@ import {
   costView,
   duration,
   feedState,
+  nextView,
+  nowView,
+  pauseText,
+  reasonText,
   runsView,
   spendView,
   utcClock,
@@ -400,5 +404,90 @@ describe("feed state", () => {
       lastFreshAt: t0,
       sinceMs: 55_000,
     });
+  });
+});
+
+describe("now", () => {
+  it("lists running runs, longest-running first", () => {
+    const { runs, factory } = fixture("working");
+    expect(nowView(runs, factory).running.map((r) => r.issue.number)).toEqual([42, 50]);
+  });
+
+  it("gives the single-source pause, unnamed", () => {
+    const { runs, factory } = fixture("paused-operator");
+    const view = nowView(runs, factory);
+    expect(view.pauses).toEqual([{ source: null, pause: factory.pause }]);
+  });
+
+  it("names each paused source on a combined feed", () => {
+    const { runs, factory } = fixture("combined-paused-source");
+    const view = nowView(runs, factory);
+    expect(view.running).toEqual([]);
+    expect(view.pauses.map((p) => p.source)).toEqual(["acme"]);
+  });
+
+  it("has no pause note while dispatching", () => {
+    const { runs, factory } = fixture("combined-running");
+    expect(nowView(runs, factory).pauses).toEqual([]);
+  });
+
+  it("puts a pause in words", () => {
+    expect(pauseText({ reason: "spend", since: "2026-11-24T19:37:00Z", until: null, note: null, by: null })).toBe("paused for spend");
+    expect(pauseText({ reason: "usage_limit", since: "2026-11-24T19:37:00Z", until: null, note: null, by: null })).toBe("paused at the usage limit");
+    expect(pauseText({ reason: "operator", since: "2026-11-24T19:37:00Z", until: null, note: null, by: null })).toBe("paused by the operator");
+    expect(pauseText({ reason: "operator", since: "2026-11-24T19:37:00Z", until: null, note: "Rotating", by: "danjamk" })).toBe(
+      "paused by @danjamk: Rotating",
+    );
+  });
+});
+
+describe("next", () => {
+  it("puts each kind of wait reason in plain words", () => {
+    expect(reasonText({ kind: "blocker", detail: "#158 not merged" })).toBe("waiting for #158");
+    expect(reasonText({ kind: "area_lock", detail: "area:provision held by #158" })).toBe("area:provision held by #158");
+    expect(reasonText({ kind: "slot", detail: "3 of 3 slots used" })).toBe("no free run slot");
+    expect(reasonText({ kind: "spend", detail: "daily limit of $75 reached" })).toBe("daily spend cap");
+    expect(reasonText({ kind: "paused", detail: "paused by @danjamk" })).toBe("queue paused");
+    expect(reasonText({ kind: "other", detail: "needs a human" })).toBe("needs a human");
+  });
+
+  it("falls back to the feed's detail when it names no issue or area", () => {
+    expect(reasonText({ kind: "blocker", detail: "a dependency is open" })).toBe("a dependency is open");
+    expect(reasonText({ kind: "area_lock", detail: "the area is locked" })).toBe("the area is locked");
+  });
+
+  it("keeps the queue's order and counts the reasons after the first", () => {
+    const { runs, waiting, factory } = fixture("combined-running");
+    const next = nextView(runs, waiting, factory);
+    expect(next.map((n) => n.item.issue.number)).toEqual([43, 44, 51, 52, 53, 54]);
+    expect(next.map((n) => [n.reason, n.more])).toEqual([
+      ["waiting for #42", 1],
+      ["area:orchestrator held by #42", 1],
+      ["no free run slot", 0],
+      ["daily spend cap", 0],
+      ["queue paused", 0],
+      ["waiting on the vendor sandbox", 0],
+    ]);
+  });
+
+  it("takes the source from the entry, else from a run in the same repo, else none", () => {
+    const { runs, waiting, factory } = fixture("combined-running");
+    const [first] = factory.queue;
+    delete first!.source;
+    expect(nextView(runs, waiting, factory)[0]!.source).toBe("factory");
+    factory.queue = [{ ...first!, repo: "unknown-repo" }];
+    expect(nextView(runs, waiting, factory)[0]!.source).toBeNull();
+    expect(nextView(fixture("working").runs, waiting, fixture("working").factory)[0]!.source).toBeNull();
+  });
+
+  it("is empty for an empty queue", () => {
+    const { runs, waiting, factory } = fixture("idle-empty-queue");
+    expect(nextView(runs, waiting, factory)).toEqual([]);
+  });
+
+  it("gives no reason when the feed gives none", () => {
+    const { runs, waiting, factory } = fixture("working");
+    factory.queue[0]!.reasons = [];
+    expect(nextView(runs, waiting, factory)[0]).toMatchObject({ reason: null, more: 0 });
   });
 });

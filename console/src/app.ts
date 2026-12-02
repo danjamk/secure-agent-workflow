@@ -22,6 +22,8 @@ import {
   issueToken,
   issueTokenWithHover,
   logView,
+  QUEUE_URL,
+  queuedHover,
   runHover,
   statusGlyph,
   stopControl,
@@ -38,6 +40,9 @@ import {
   dayStart,
   duration,
   feedState,
+  nextView,
+  nowView,
+  pauseText,
   runsView,
   spendView,
   utcClock,
@@ -56,6 +61,8 @@ export const TICK_MS = SECOND;
 export const PAGER_QUERY = "(max-width: 759.98px)";
 /** The runs table shows this many rows; the rest link out as "N more today". */
 export const RUN_ROWS = 10;
+/** Next shows this many queued issues; the rest link out as "N more queued". */
+export const NEXT_ROWS = 8;
 /**
  * Where "All runs" and "N more today" go: the operator's pull requests on
  * GitHub, newest first. The route contract has no URL for run history yet.
@@ -476,6 +483,158 @@ function spendSection(s: Snapshot, feed: FeedState, now: number): HTMLElement {
   return section("oc-spend-h", "spend", sectionHead("oc-spend-h", "Spend today"), gauge, degraded(byRun, lost));
 }
 
+// ---- Now and Next ----------------------------------------------------------
+
+/** The source's name on a combined feed, as a quiet tag. */
+function sourceTag(source: string | null | undefined): HTMLElement | null {
+  return source ? el("span", { class: "oc-tag oc-tag--quiet", attrs: { "data-part": "source" } }, source) : null;
+}
+
+const CLIP = { "white-space": "nowrap", overflow: "hidden", "text-overflow": "ellipsis", "min-width": "0" };
+
+/**
+ * One running run: state, issue, source, title, profile, elapsed and cost so
+ * far. On the pager it wraps to two lines. Read-only: Stop lives on the run's
+ * row under Runs.
+ */
+function nowRow(s: Snapshot, run: Run, feed: FeedState, now: number, layout: Layout): HTMLElement {
+  const lost = feed.state === "lost";
+  const asOf = lost && feed.lastFreshAt !== null ? feed.lastFreshAt : now;
+  const pagerLayout = layout === "pager";
+  const glyph = statusGlyph(run.state, lost ? "running?" : run.state);
+  const token = pagerLayout
+    ? issueToken(run.issue, run.state)
+    : css(issueTokenWithHover(runHover(run, asOf, waitReasons(s, run))), { "justify-self": "start" });
+  const title = css(el("span", { attrs: { title: run.issue.title, "data-part": "title" } }, run.issue.title), {
+    "font-size": pagerLayout ? "14px" : "13px",
+    color: "var(--text-1)",
+    ...(pagerLayout ? WRAP : { ...CLIP, flex: "1" }),
+  });
+  const profile = css(el("span", { attrs: { "data-part": "profile" } }, `${shortProfile(run.profile)} · ${run.model}`), {
+    ...MONO,
+    "font-size": "11.5px",
+    color: "var(--text-2)",
+    ...CLIP,
+  });
+  const elapsed = stale(css(el("span", { attrs: { "data-part": "elapsed" } }, duration(elapsedMinutes(run, asOf))), { ...MONO, color: "var(--text-2)" }), lost);
+  const cost = stale(
+    css(el("span", { attrs: { "data-part": "cost" } }, run.costUsd === null ? "·" : usd(run.costUsd)), { ...MONO, color: "var(--text-1)" }),
+    lost,
+  );
+  const props = { "data-now": run.id, "data-state": run.state };
+
+  if (pagerLayout) {
+    const figures = css(el("span", { attrs: { "data-part": "figures" } }, elapsed, " · ", cost), { "margin-left": "auto", "white-space": "nowrap" });
+    const top = css(el("div", {}, glyph, token, sourceTag(run.source), figures), { display: "flex", "align-items": "center", gap: "8px" });
+    return css(el("div", { attrs: props }, top, title, profile), {
+      padding: "12px",
+      display: "flex",
+      "flex-direction": "column",
+      gap: "8px",
+      "border-bottom": "1px solid var(--seam)",
+    });
+  }
+  return css(el("div", { attrs: props }, glyph, token, sourceTag(run.source), title, profile, elapsed, cost), {
+    display: "flex",
+    "align-items": "center",
+    gap: "12px",
+    padding: "0 14px",
+    height: "44px",
+    background: "rgba(61,139,255,.06)",
+    "border-bottom": "1px solid var(--seam)",
+  });
+}
+
+/** Now: each running run, or "Nothing running" with why nothing starts when paused. */
+export function nowSection(s: Snapshot, feed: FeedState, now: number, layout: Layout): HTMLElement {
+  const lost = feed.state === "lost";
+  const pagerLayout = layout === "pager";
+  const view = nowView(s.runs, s.factory);
+  const id = `oc-now-h-${layout}`;
+  const count = mono(String(view.running.length), view.running.length > 0 ? "var(--running)" : "var(--text-3)");
+  count.setAttribute("data-part", "now-count");
+  const heading = pagerLayout ? pagerHead : sectionHead;
+  const head = heading(id, "Now", count);
+
+  const panel = css(el("div", { class: "oc-panel", attrs: { "data-part": "now" } }), { display: "flex", "flex-direction": "column" });
+  if (view.running.length > 0) {
+    for (const run of view.running) append(panel, nowRow(s, run, feed, now, layout));
+  } else {
+    const lines: Child[] = [css(el("span", { attrs: { "data-part": "now-empty" } }, "Nothing running"), { "font-size": "14px", color: "var(--text-1)" })];
+    for (const { source, pause } of view.pauses) {
+      const who = source === null ? "Queue" : source;
+      lines.push(el("span", { class: "oc-alarm__meta", attrs: { "data-part": "now-pause" } }, `${who} ${pauseText(pause)}`));
+    }
+    append(panel, css(el("div", {}, ...lines), { padding: "12px 14px", display: "flex", "flex-direction": "column", gap: "4px" }));
+  }
+  const body = degraded(panel, lost);
+  return pagerLayout ? pagerSection(id, "now", "16px 16px 4px", head, body) : section(id, "now", head, body);
+}
+
+/** One queued issue: issue, source, title, and its first reason in words. */
+function nextRow(entry: ReturnType<typeof nextView>[number], layout: Layout): HTMLElement {
+  const pagerLayout = layout === "pager";
+  const { item } = entry;
+  const token = pagerLayout
+    ? issueToken(item.issue, "queued")
+    : css(issueTokenWithHover(queuedHover(item)), { "justify-self": "start" });
+  const title = css(el("span", { attrs: { title: item.issue.title, "data-part": "title" } }, item.issue.title), {
+    "font-size": pagerLayout ? "14px" : "13px",
+    color: "var(--text-2)",
+    ...(pagerLayout ? WRAP : { ...CLIP, flex: "1" }),
+  });
+  const reasonLine = entry.reason === null ? null : `${entry.reason}${entry.more > 0 ? ` · +${entry.more} more` : ""}`;
+  const reason = reasonLine
+    ? css(el("span", { attrs: { "data-part": "reason", title: item.reasons.map((r) => r.detail).join("; ") } }, reasonLine), {
+        ...MONO,
+        "font-size": "11.5px",
+        color: "var(--text-2)",
+        ...(pagerLayout ? WRAP : { ...CLIP, "max-width": "46%" }),
+      })
+    : null;
+  const props = { "data-queued": `${item.repo}#${item.issue.number}` };
+  if (pagerLayout) {
+    const top = css(el("div", {}, statusGlyph("queued"), token, sourceTag(entry.source)), { display: "flex", "align-items": "center", gap: "8px" });
+    return css(el("div", { attrs: props }, top, title, reason), {
+      padding: "12px",
+      display: "flex",
+      "flex-direction": "column",
+      gap: "6px",
+      "border-bottom": "1px solid var(--seam)",
+    });
+  }
+  return css(el("div", { attrs: props }, token, sourceTag(entry.source), title, reason), {
+    display: "flex",
+    "align-items": "center",
+    gap: "12px",
+    padding: "0 14px",
+    height: "44px",
+    "border-bottom": "1px solid var(--seam)",
+  });
+}
+
+/** Next: `factory.queue` in order, each with its first reason. */
+export function nextSection(s: Snapshot, feed: FeedState, layout: Layout): HTMLElement {
+  const lost = feed.state === "lost";
+  const pagerLayout = layout === "pager";
+  const entries = nextView(s.runs, s.waiting, s.factory);
+  const id = `oc-next-h-${layout}`;
+  const count = mono(String(entries.length), "var(--text-3)");
+  count.setAttribute("data-part", "next-count");
+  const head = (pagerLayout ? pagerHead : sectionHead)(id, "Next", count);
+
+  const panel = css(el("div", { class: "oc-panel", attrs: { "data-part": "next" } }), { display: "flex", "flex-direction": "column" });
+  for (const entry of entries.slice(0, NEXT_ROWS)) append(panel, nextRow(entry, layout));
+  if (entries.length === 0) {
+    append(panel, css(el("span", { class: "oc-alarm__meta", attrs: { "data-part": "next-empty" } }, "Nothing queued."), { padding: "12px 14px" }));
+  }
+  const hidden = entries.length - NEXT_ROWS;
+  const more = hidden > 0 ? textLink(`${hidden} more queued`, QUEUE_URL) : null;
+  if (more) css(more, { ...MONO, "align-self": "flex-start" });
+  const body = degraded(panel, lost);
+  return pagerLayout ? pagerSection(id, "next", "4px 16px", head, body, more) : section(id, "next", head, body, more);
+}
+
 // ---- Layouts ---------------------------------------------------------------
 
 function page(...children: Child[]): HTMLElement {
@@ -495,7 +654,7 @@ function waitingForFeed(feed: FeedState): HTMLElement {
   return css(el("p", { class: "oc-alarm__meta", attrs: { "data-part": "connecting" } }, text), { padding: "24px 28px", margin: "0" });
 }
 
-/** The control room: header, banner row, then Waiting on you (400px), Runs (fluid) and Spend today (320px). */
+/** The control room: header, banner row, then Waiting on you (400px), the runs column (fluid: Now, Next, Runs) and Spend today (320px). */
 export function renderDesktop(s: Snapshot | null, feed: FeedState, now: number): HTMLElement {
   const root = page(header(s, feed, "desktop"), bannerRow(s, feed, "desktop"));
   root.setAttribute("data-layout", "desktop");
@@ -503,8 +662,13 @@ export function renderDesktop(s: Snapshot | null, feed: FeedState, now: number):
     append(root, waitingForFeed(feed));
     return root;
   }
+  // Now and Next sit at the top of the runs column, above the runs table.
+  const runsColumn = css(
+    el("div", { attrs: { "data-part": "runs-column" } }, nowSection(s, feed, now, "desktop"), nextSection(s, feed, "desktop"), runsSection(s, feed, now)),
+    { display: "flex", "flex-direction": "column", gap: "20px", "min-width": "0" },
+  );
   const columns = css(
-    el("div", {}, waitingSection(s, feed, now, "desktop"), runsSection(s, feed, now), spendSection(s, feed, now)),
+    el("div", {}, waitingSection(s, feed, now, "desktop"), runsColumn, spendSection(s, feed, now)),
     {
       flex: "1",
       padding: "20px 28px",
@@ -750,7 +914,9 @@ export function renderPager(s: Snapshot | null, feed: FeedState, now: number): H
   const strip = degraded(spendStrip(spendView(s.factory, now)), lost);
   append(
     root,
+    nowSection(s, feed, now, "pager"),
     pagerWaiting(s, feed, now),
+    nextSection(s, feed, "pager"),
     pagerRuns(s, feed, now),
     pagerSection("oc-spend-h-pager", "spend", "4px 16px 24px", pagerHead("oc-spend-h-pager", "Spend today"), strip),
   );
