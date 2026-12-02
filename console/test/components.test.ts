@@ -358,6 +358,7 @@ describe("AlarmCard", () => {
     expect(actions.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
       ["Reply in GitHub", "https://github.com/danjamk/reference-build/issues/48#issuecomment-1001"],
     ]);
+    expect(text(node.querySelector(".oc-alarm__hint"))).toBe("Reply on the issue to answer");
     expect(node.querySelector(".oc-key--chip")).toBeNull();
   });
 
@@ -379,13 +380,28 @@ describe("AlarmCard", () => {
     expect(text(node.querySelector(".oc-alarm__kind"))).toBe("approval in GitHub");
     expect(text(node.querySelector(".oc-alarm__age"))).toBe("12m");
     expect(text(node.querySelector(".oc-alarm__title"))).toBe("secure-agent-workflow #47 Add zod for request validation");
-    expect(text(node.querySelector(".oc-alarm__meta"))).toBe("adds a dependency · checks 9/9 · package.json, pnpm-lock.yaml");
+    expect(text(node.querySelector(".oc-alarm__meta"))).toBe("Adds a dependency");
     const links = [...node.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href"), a.className]);
     expect(links).toEqual([
       ["Approve in GitHub", "https://github.com/danjamk/secure-agent-workflow/pull/55", "oc-key oc-key--out"],
       ["Files ↗", "https://github.com/danjamk/secure-agent-workflow/pull/55/files", ""],
     ]);
     expect(node.querySelector("button")).toBeNull();
+  });
+
+  it("renders one plain reason line: no backticks, no duplicate paths, no leading colon", () => {
+    const a = cardOf("working", "approval");
+    if (a.kind !== "approval") throw new Error();
+    a.item.pr!.tierLine = "2, because it touches always-review paths: `package.json`, `pnpm-lock.yaml`";
+    const node = alarmCard(a, { now: NOW });
+    expect(text(node.querySelector(".oc-alarm__meta"))).toBe("Touches always-review paths");
+    expect(node.textContent).not.toMatch(/`|package\.json/);
+    const b = cardOf("working", "blocked");
+    if (b.kind !== "blocked") throw new Error();
+    b.item.question = ": **Use** `/health`?";
+    expect(text(alarmCard(b, { now: NOW }).querySelector(".oc-alarm__title"))).toBe("Use /health?");
+    const f = alarmCard(cardOf("working", "failed"), { now: NOW });
+    expect(f.textContent).not.toMatch(/`|^:/);
   });
 
   it("drops Files at compact density, as on the pager", () => {

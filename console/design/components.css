@@ -101,6 +101,7 @@ body { margin: 0; background: var(--chassis-bottom); color: var(--text-1); font-
 .oc-alarm__meta { font: 400 12px/1.4 var(--font-mono); color: var(--text-3); }
 .oc-alarm__meta b { color: var(--text-1); font-weight: 500; }
 .oc-alarm__actions { display: flex; gap: var(--space-5); align-items: center; flex-wrap: wrap; margin-top: 6px; }
+.oc-alarm__hint { font: 400 12px/1.4 var(--font-sans); color: var(--text-3); }
 .oc-alarm--compact { padding: var(--space-5); gap: 6px; }
 .oc-alarm--compact .oc-alarm__title { font-size: 15px; }
 .oc-alarm--row { flex-direction: row; align-items: center; padding: 0 var(--space-5); height: var(--row); gap: var(--space-5); }
