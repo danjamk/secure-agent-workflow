@@ -13,7 +13,7 @@ Two screens, one per device, plus their states. Phase 1 is read-only except for 
 
 **Pager:** one scrolling column. Header (product name, feed status, operator login), then the sections stacked: Now, Waiting on you, Next, Runs, Spend today. No tabs and no second screen.
 
-**Control room:** header across the top (product name, repos and active waves, slots used, merged today, feed status, operator login), then three columns: Waiting on you (400px), the runs column (fluid: Now, Next, then Runs), Spend today (320px). A banner row appears under the header for a factory-wide condition (queue paused for spend, feed lost).
+**Control room:** header across the top (product name, repos and active waves, slots used, merged today, feed status, operator login), then three columns from 1280px wide: Waiting on you (400px), the runs column (fluid: Now, Next, then Runs), Spend today (320px). From 760px to 1280px (tablets, portrait and landscape) two columns: Waiting on you with Spend today under it, and the runs column beside them; the gauge fills its column. Below 760px it's the pager. A banner row appears under the header for a factory-wide condition (queue paused for spend, feed lost).
 
 ## 1. Waiting on you
 
