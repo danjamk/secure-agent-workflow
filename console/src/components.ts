@@ -393,6 +393,21 @@ function card(
   );
 }
 
+/** First line of a waiting card: the repo and the PR, or the issue when there's no PR yet. */
+function whereLine(item: { repo: string; issue: { number: number }; pr: { number: number } | null }): HTMLElement {
+  const what = item.pr ? `PR #${item.pr.number}` : `issue #${item.issue.number}, no PR yet`;
+  const line = el("span", { class: "oc-alarm__where" }, `${repoLabel(item.repo)} · ${what}`);
+  style(line, { display: "block", "font-weight": "600" });
+  return line;
+}
+
+/** "#10 Title" with the number linking to the issue. */
+function issueTitle(item: { issue: { number: number; title: string; url: string } }): Child[] {
+  const href = githubHref(item.issue.url);
+  const num = `#${item.issue.number}`;
+  return [href === null ? num : el("a", { attrs: { href, ...OUT_ATTRS } }, num), ` ${item.issue.title}`];
+}
+
 const kindLabel = (text: string) => el("span", { class: "oc-alarm__kind" }, text);
 const ageLabel = (since: string | null, now: number) =>
   since === null ? null : el("span", { class: "oc-alarm__age" }, age(since, now));
@@ -410,8 +425,8 @@ export function alarmCard(c: WaitingCard, options: AlarmOptions): HTMLElement {
       const { item } = c;
       return card("blocked", density, {
         head: [tag("BLOCKED", "caution"), kindLabel("needs your answer"), ageLabel(c.since, now)],
-        title: [plainReason(item.question) ?? item.issue.title],
-        meta: [el("b", {}, issueRef(item.repo, item.issue.number)), ` ${dot([item.issue.title, item.issue.area])}`],
+        title: [whereLine(item), plainReason(item.question) ?? item.issue.title],
+        meta: [el("b", {}, ...issueTitle({ issue: item.issue }).slice(0, 1)), ` ${dot([item.issue.title, item.issue.area])}`],
         actions: [
           linkOut("Reply in GitHub", item.replyUrl ?? item.issue.url),
           el("span", { class: "oc-alarm__hint" }, "Reply on the issue to answer"),
@@ -424,7 +439,7 @@ export function alarmCard(c: WaitingCard, options: AlarmOptions): HTMLElement {
       const pr = item.pr;
       return card("approval", density, {
         head: [tag(tier === null ? "TIER" : `TIER ${tier}`, "tier"), kindLabel("approval in GitHub"), ageLabel(c.since, now)],
-        title: [`${issueRef(item.repo, item.issue.number)} ${item.issue.title}`],
+        title: [whereLine(item), ...issueTitle(item)],
         meta: plainReason(reason, true) ? [plainReason(reason, true)!] : [],
         actions: [
           linkOut("Approve in GitHub", pr?.url),
@@ -440,7 +455,7 @@ export function alarmCard(c: WaitingCard, options: AlarmOptions): HTMLElement {
           kindLabel(item.runs !== null && item.runs > 1 ? "gate failed after escalation" : "gate failed"),
           ageLabel(c.since, now),
         ],
-        title: [`${issueRef(item.repo, item.issue.number)} ${item.issue.title}`],
+        title: [whereLine(item), ...issueTitle(item)],
         meta: [
           dot([
             item.failedCheck ? `${item.failedCheck.name} failed` : null,
