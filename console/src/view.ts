@@ -399,3 +399,87 @@ export function feedState({ now, startedAt, lastSuccessAt, generatedAt }: FeedIn
   if (now - lastSuccessAt >= FETCH_TIMEOUT_MS) return lost("fetch");
   return { state: "live", lastFreshAt };
 }
+
+// ---- Subscription use ------------------------------------------------------
+
+/** The one line behind every "API-equivalent" label, shown on hover and focus. */
+export const API_EQUIVALENT_NOTE =
+  "Estimated at API prices. A subscription isn't billed per token; this shows relative use.";
+
+/**
+ * A usage window in words. The feed names it as the dispatcher recorded it
+ * ("session", "weekly", or something newer): the 5-hour and weekly windows are
+ * the plan's own, and anything else shows as written.
+ */
+export function usageWindowLabel(window: string): string {
+  const w = window.toLowerCase();
+  if (/session|5.?h|five/.test(w)) return "5-hour session";
+  if (/week|7.?d|seven/.test(w)) return "weekly";
+  return w.replace(/[_-]+/g, " ").trim() || "usage";
+}
+
+/** "19:37 UTC", with the weekday when it isn't on the `ref` day: "Mon 14:00 UTC". */
+export function utcWhen(at: string | number, ref: string | number): string {
+  const ms = typeof at === "number" ? at : Date.parse(at);
+  const refMs = typeof ref === "number" ? ref : Date.parse(ref);
+  const sameDay = Math.floor(ms / DAY) === Math.floor(refMs / DAY);
+  const weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(ms).getUTCDay()];
+  return `${sameDay ? "" : `${weekday} `}${utcClock(ms)} UTC`;
+}
+
+export type SubscriptionView = {
+  /** The last limit hit today, or null: "No usage limits hit today". */
+  lastHit: { window: string; at: string; resetsAt: string | null; hitText: string; resetsText: string | null } | null;
+  /** Each source paused for a usage limit, with the time left. A single-source feed has one, unnamed. */
+  paused: Array<{ source: string | null; until: string | null; countdown: string }>;
+};
+
+/**
+ * What the Subscription block shows. A hit from before today's reset window
+ * isn't today's, so it reads as none; a pause that's still on shows whenever it began.
+ */
+export function subscriptionView(factory: Factory, now: number): SubscriptionView {
+  const hit = factory.usage?.lastLimitHit ?? null;
+  const today = hit !== null && Date.parse(hit.at) >= dayStart(factory.spend.resetsAt);
+  const lastHit =
+    hit !== null && today
+      ? {
+          window: usageWindowLabel(hit.window),
+          at: hit.at,
+          resetsAt: hit.resetsAt,
+          hitText: utcWhen(hit.at, hit.at),
+          resetsText: hit.resetsAt === null ? null : utcWhen(hit.resetsAt, hit.at),
+        }
+      : null;
+
+  const paused: SubscriptionView["paused"] = [];
+  const add = (source: string | null, pause: Pause) => {
+    if (pause?.reason !== "usage_limit") return;
+    const left = pause.until === null ? null : Date.parse(pause.until) - now;
+    paused.push({
+      source,
+      until: pause.until,
+      countdown: left === null ? "until it's resumed" : left <= 0 ? "resuming now" : `resumes in ${duration(Math.ceil(left / MINUTE))}`,
+    });
+  };
+  if (factory.sources !== null) for (const s of factory.sources) add(s.source, s.pause);
+  else add(null, factory.pause);
+  return { lastHit, paused };
+}
+
+export type ShareSegment = { source: string; share: number; percent: number };
+
+/**
+ * Each source's share of today's use, largest first, scaled to add up to 1 so
+ * fractions and percentages both draw right. Empty without shares, or when
+ * they're all zero.
+ */
+export function shareView(factory: Factory): ShareSegment[] {
+  const shares = (factory.spend.shareToday ?? []).filter((s) => s.share > 0);
+  const total = shares.reduce((sum, s) => sum + s.share, 0);
+  if (total <= 0) return [];
+  return shares
+    .map((s, i) => ({ s, i }))
+    .sort((a, b) => b.s.share - a.s.share || a.i - b.i)
+    .map(({ s }) => ({ source: s.source, share: s.share / total, percent: Math.round((s.share / total) * 100) }));
+}

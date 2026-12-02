@@ -90,6 +90,22 @@ export type Pause = {
   by: string | null; // operator: who paused (ADR-013)
 } | null;
 
+/**
+ * One source's share of today's use, from `spend.shareToday` (diligence-kit #214).
+ * `share` is a fraction of the day's use; the console divides by the sum, so
+ * percentages work too.
+ */
+export type SourceShare = { source: string; share: number };
+
+/**
+ * The last usage-limit hit the dispatcher recorded: which window (a plan's
+ * 5-hour "session" or "weekly" window), when, and when it resets. Claude Code
+ * doesn't expose the windows' percentages to headless runs, so this is all the
+ * feed can say about the subscription.
+ */
+export type LimitHit = { window: string; at: string; resetsAt: string | null };
+export type Usage = { lastLimitHit: LimitHit | null };
+
 export type WaitReasonKind = "blocker" | "area_lock" | "slot" | "spend" | "paused" | "other";
 
 export type Controls = { pause: boolean; resume: boolean };
@@ -116,7 +132,11 @@ export type Factory = Origin & {
     paused: boolean;
     resetsAt: string;
     hourly: Array<{ hour: string; usd: number }> | null;
+    /** Each source's share of today's use. Absent before diligence-kit #214. */
+    shareToday?: SourceShare[];
   };
+  /** Subscription usage limits. Absent before diligence-kit #214. */
+  usage?: Usage;
   slots: { used: number; cap: number };
   queued: number;
   queuedBehindSpend: number;
@@ -202,6 +222,23 @@ function nullable<T>(check: Check<T>): Check<T | null> {
 /** A field that's absent on some feeds, such as `source` on a single-source feed. */
 function optional<T>(check: Check<T>): Check<T | undefined> {
   return (v, p) => (v === undefined ? undefined : check(v, p));
+}
+
+/**
+ * For fields added after the contract was fixed: absent, null or a shape this
+ * console doesn't know reads as absent, so a feed that moves ahead of the
+ * console can't blank the page. Every other field stays strict.
+ */
+function tolerant<T>(check: Check<T>): Check<T | undefined> {
+  return (v, p) => {
+    if (v === undefined || v === null) return undefined;
+    try {
+      return check(v, p);
+    } catch (error) {
+      if (error instanceof ShapeError) return undefined;
+      throw error;
+    }
+  };
 }
 
 function list<T>(check: Check<T>): Check<T[]> {
@@ -302,6 +339,11 @@ const pause: Check<Pause> = nullable(
   }),
 );
 
+const sourceShare = record<SourceShare>({ source: str, share: num });
+const usage = record<Usage>({
+  lastLimitHit: nullable(record<LimitHit>({ window: str, at: time, resetsAt: nullable(time) })),
+});
+
 const daySpend = { todayUsd: num, limitUsd: num, paused: bool, resetsAt: time };
 
 export const checkFactory = record<Factory>({
@@ -311,7 +353,9 @@ export const checkFactory = record<Factory>({
   spend: record<Factory["spend"]>({
     ...daySpend,
     hourly: nullable(list(record<{ hour: string; usd: number }>({ hour: time, usd: num }))),
+    shareToday: tolerant(list(sourceShare)),
   }),
+  usage: tolerant(usage),
   slots,
   queued: int,
   queuedBehindSpend: int,

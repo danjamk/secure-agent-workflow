@@ -53,6 +53,10 @@ describe("the fixtures", () => {
       "paused-spend",
       "stopped",
       "stopping",
+      "usage-by-source",
+      "usage-none",
+      "usage-paused",
+      "usage-session-hit",
       "working",
     ]);
   });

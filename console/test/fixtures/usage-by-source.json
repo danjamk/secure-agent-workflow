@@ -1,0 +1,364 @@
+{
+  "waiting": {
+    "source": null,
+    "host": null,
+    "generatedAt": "2026-11-24T14:20:00Z",
+    "operator": {
+      "email": "operator@example.com",
+      "login": "danjamk"
+    },
+    "items": []
+  },
+  "runs": {
+    "source": null,
+    "host": null,
+    "generatedAt": "2026-11-24T14:20:00Z",
+    "operator": {
+      "email": "operator@example.com",
+      "login": "danjamk"
+    },
+    "runs": [
+      {
+        "id": "reference-build-50-1414",
+        "repo": "reference-build",
+        "issue": {
+          "number": 50,
+          "title": "Settings page copy",
+          "url": "https://github.com/danjamk/reference-build/issues/50",
+          "area": "area:console",
+          "milestone": "Workflow loop, wave 1",
+          "expectedTier": 1,
+          "holdsLock": false,
+          "blocks": []
+        },
+        "state": "running",
+        "startedAt": "2026-11-24T14:14:00Z",
+        "endedAt": null,
+        "profile": "frontier-medium",
+        "model": "opus-4.1",
+        "escalated": true,
+        "costUsd": 5.92,
+        "budgetUsedPct": 34,
+        "prUrl": "https://github.com/danjamk/reference-build/pull/57",
+        "logUrl": "api/runs/reference-build-50-1414/log",
+        "stoppedBy": null,
+        "stoppedAt": null,
+        "stopSteps": [],
+        "source": "source-b"
+      },
+      {
+        "id": "secure-agent-workflow-42-1402",
+        "repo": "secure-agent-workflow",
+        "issue": {
+          "number": 42,
+          "title": "Snapshot the run profile at dispatch",
+          "url": "https://github.com/danjamk/secure-agent-workflow/issues/42",
+          "area": "area:orchestrator",
+          "milestone": "Workflow loop, wave 1",
+          "expectedTier": 2,
+          "holdsLock": true,
+          "blocks": [
+            43,
+            44
+          ]
+        },
+        "state": "running",
+        "startedAt": "2026-11-24T14:02:00Z",
+        "endedAt": null,
+        "profile": "standard-medium",
+        "model": "sonnet-4.5",
+        "escalated": false,
+        "costUsd": 7.18,
+        "budgetUsedPct": 61,
+        "prUrl": "https://github.com/danjamk/secure-agent-workflow/pull/56",
+        "logUrl": "api/runs/secure-agent-workflow-42-1402/log",
+        "stoppedBy": null,
+        "stoppedAt": null,
+        "stopSteps": [],
+        "source": "factory"
+      },
+      {
+        "id": "secure-agent-workflow-41-1120",
+        "repo": "secure-agent-workflow",
+        "issue": {
+          "number": 41,
+          "title": "Create the run profile labels in bootstrap",
+          "url": "https://github.com/danjamk/secure-agent-workflow/issues/41",
+          "area": "area:bootstrap",
+          "milestone": "Workflow loop, wave 1",
+          "expectedTier": 3,
+          "holdsLock": false,
+          "blocks": []
+        },
+        "state": "merged",
+        "startedAt": "2026-11-24T11:20:00Z",
+        "endedAt": "2026-11-24T11:31:00Z",
+        "profile": "small-medium",
+        "model": "haiku-4.5",
+        "escalated": false,
+        "costUsd": 4.84,
+        "budgetUsedPct": null,
+        "prUrl": "https://github.com/danjamk/secure-agent-workflow/pull/53",
+        "logUrl": "api/runs/secure-agent-workflow-41-1120/log",
+        "stoppedBy": null,
+        "stoppedAt": null,
+        "stopSteps": [],
+        "source": "factory"
+      },
+      {
+        "id": "secure-agent-workflow-40-0905",
+        "repo": "secure-agent-workflow",
+        "issue": {
+          "number": 40,
+          "title": "Record the run profile on each run",
+          "url": "https://github.com/danjamk/secure-agent-workflow/issues/40",
+          "area": "area:orchestrator",
+          "milestone": "Workflow loop, wave 1",
+          "expectedTier": 2,
+          "holdsLock": false,
+          "blocks": [
+            42
+          ]
+        },
+        "state": "merged",
+        "startedAt": "2026-11-24T09:05:00Z",
+        "endedAt": "2026-11-24T09:39:00Z",
+        "profile": "standard-medium",
+        "model": "sonnet-4.5",
+        "escalated": false,
+        "costUsd": 5.12,
+        "budgetUsedPct": null,
+        "prUrl": "https://github.com/danjamk/secure-agent-workflow/pull/52",
+        "logUrl": "api/runs/secure-agent-workflow-40-0905/log",
+        "stoppedBy": null,
+        "stoppedAt": null,
+        "stopSteps": [],
+        "source": "factory"
+      }
+    ]
+  },
+  "factory": {
+    "source": null,
+    "host": null,
+    "generatedAt": "2026-11-24T14:20:00Z",
+    "operator": {
+      "email": "operator@example.com",
+      "login": "danjamk"
+    },
+    "spend": {
+      "todayUsd": 23.06,
+      "limitUsd": 75,
+      "paused": false,
+      "resetsAt": "2026-11-25T00:00:00Z",
+      "hourly": null,
+      "shareToday": [
+        {
+          "source": "source-b",
+          "share": 0.31
+        },
+        {
+          "source": "factory",
+          "share": 0.57
+        },
+        {
+          "source": "source-c",
+          "share": 0.12
+        }
+      ]
+    },
+    "slots": {
+      "used": 2,
+      "cap": 3
+    },
+    "queued": 6,
+    "queuedBehindSpend": 1,
+    "milestones": [
+      {
+        "repo": "secure-agent-workflow",
+        "title": "Workflow loop, wave 1"
+      }
+    ],
+    "mergedToday": 2,
+    "pause": null,
+    "queue": [
+      {
+        "repo": "secure-agent-workflow",
+        "issue": {
+          "number": 43,
+          "title": "Gate dispatch on the run profile",
+          "url": "https://github.com/danjamk/secure-agent-workflow/issues/43"
+        },
+        "source": "factory",
+        "reasons": [
+          {
+            "kind": "blocker",
+            "detail": "#42 not merged"
+          },
+          {
+            "kind": "slot",
+            "detail": "no free run slot"
+          }
+        ]
+      },
+      {
+        "repo": "secure-agent-workflow",
+        "issue": {
+          "number": 44,
+          "title": "Show the run profile in the status comment",
+          "url": "https://github.com/danjamk/secure-agent-workflow/issues/44"
+        },
+        "source": "factory",
+        "reasons": [
+          {
+            "kind": "area_lock",
+            "detail": "area:orchestrator held by #42"
+          },
+          {
+            "kind": "blocker",
+            "detail": "#43 not merged"
+          }
+        ]
+      },
+      {
+        "repo": "reference-build",
+        "issue": {
+          "number": 51,
+          "title": "Add the export endpoint",
+          "url": "https://github.com/danjamk/reference-build/issues/51"
+        },
+        "source": "source-b",
+        "reasons": [
+          {
+            "kind": "slot",
+            "detail": "no free run slot"
+          }
+        ]
+      },
+      {
+        "repo": "agent-testbed",
+        "issue": {
+          "number": 52,
+          "title": "Dark mode tokens",
+          "url": "https://github.com/danjamk/agent-testbed/issues/52"
+        },
+        "source": "source-c",
+        "reasons": [
+          {
+            "kind": "spend",
+            "detail": "daily limit of $20 reached"
+          }
+        ]
+      },
+      {
+        "repo": "agent-testbed",
+        "issue": {
+          "number": 53,
+          "title": "Card spacing",
+          "url": "https://github.com/danjamk/agent-testbed/issues/53"
+        },
+        "source": "source-c",
+        "reasons": [
+          {
+            "kind": "paused",
+            "detail": "paused by @danjamk"
+          }
+        ]
+      },
+      {
+        "repo": "reference-build",
+        "issue": {
+          "number": 54,
+          "title": "Wait for the vendor sandbox",
+          "url": "https://github.com/danjamk/reference-build/issues/54"
+        },
+        "source": "source-b",
+        "reasons": [
+          {
+            "kind": "other",
+            "detail": "waiting on the vendor sandbox"
+          }
+        ]
+      }
+    ],
+    "stopAvailable": true,
+    "controls": {
+      "pause": true,
+      "resume": true
+    },
+    "sources": [
+      {
+        "source": "source-b",
+        "host": "klondike",
+        "generatedAt": "2026-11-24T14:20:00Z",
+        "stale": false,
+        "pause": null,
+        "spend": {
+          "todayUsd": 5.92,
+          "limitUsd": 75.0,
+          "paused": false,
+          "resetsAt": "2026-11-25T00:00:00Z"
+        },
+        "slots": {
+          "used": 1,
+          "cap": 2
+        },
+        "queued": 2,
+        "controls": {
+          "pause": true,
+          "resume": true
+        }
+      },
+      {
+        "source": "factory",
+        "host": "klondike",
+        "generatedAt": "2026-11-24T14:20:00Z",
+        "stale": false,
+        "pause": null,
+        "spend": {
+          "todayUsd": 7.18,
+          "limitUsd": 75.0,
+          "paused": false,
+          "resetsAt": "2026-11-25T00:00:00Z"
+        },
+        "slots": {
+          "used": 1,
+          "cap": 2
+        },
+        "queued": 2,
+        "controls": {
+          "pause": true,
+          "resume": true
+        }
+      },
+      {
+        "source": "source-c",
+        "host": "klondike",
+        "generatedAt": "2026-11-24T14:20:00Z",
+        "stale": false,
+        "pause": null,
+        "spend": {
+          "todayUsd": 0.0,
+          "limitUsd": 20.0,
+          "paused": false,
+          "resetsAt": "2026-11-25T00:00:00Z"
+        },
+        "slots": {
+          "used": 0,
+          "cap": 1
+        },
+        "queued": 2,
+        "controls": {
+          "pause": true,
+          "resume": true
+        }
+      }
+    ],
+    "usage": {
+      "lastLimitHit": {
+        "window": "weekly",
+        "at": "2026-11-23T21:30:00Z",
+        "resetsAt": "2026-11-27T09:00:00Z"
+      }
+    }
+  }
+}
