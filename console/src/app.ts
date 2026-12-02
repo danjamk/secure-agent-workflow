@@ -14,6 +14,7 @@
  * Run data reaches the page only through `el()`. Nothing approves or merges:
  * every action except Stop is a link out to GitHub.
  */
+import { runsChart } from "./chart.js";
 import { getFactory, getRuns, getWaiting, type Factory, type Fetch, type Run, type Runs, type Waiting } from "./api.js";
 import {
   alarmCard,
@@ -577,7 +578,7 @@ export function runsSection(s: Snapshot, feed: FeedState, now: number, stops: St
   }
   rest.push(el("span", { class: "oc-alarm__meta" }, runsSummary(runs)));
 
-  return section("oc-runs-h", "runs", head, degraded(panel, lost), ...rest);
+  return section("oc-runs-h", "runs", head, degraded(runsChart(s.runs, now), lost), degraded(panel, lost), ...rest);
 }
 
 const COST_ZONE: Partial<Record<Run["state"], BulletZone>> = {
@@ -1105,13 +1106,23 @@ export function wireHoverCards(root: HTMLElement): void {
       const r = wrap.getBoundingClientRect();
       card.style.position = "fixed";
       card.style.top = `${r.bottom + 8}px`;
-      card.style.left = `${r.left}px`;
+      if (card.dataset.edge === "right") {
+        // Right-half chart bars: line the card's right edge up with the bar's, so it stays in the window.
+        card.style.left = "auto";
+        card.style.right = `${Math.max(0, doc.documentElement.clientWidth - r.right)}px`;
+      } else {
+        card.style.left = `${r.left}px`;
+      }
       doc.body.appendChild(card);
       card.classList.add("oc-hover--open");
       doc.addEventListener("scroll", close, { capture: true, once: true });
     };
     const close = () => {
       card.classList.remove("oc-hover--open");
+      if (card.dataset.edge === "right") {
+        card.style.left = "auto";
+        card.style.right = "0";
+      }
       doc.removeEventListener("scroll", close, { capture: true });
       if (card.parentElement !== wrap) wrap.appendChild(card);
     };
