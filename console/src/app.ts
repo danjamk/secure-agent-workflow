@@ -290,18 +290,49 @@ function elapsedMinutes(run: Run, asOf: number): number {
   return (end - Date.parse(run.startedAt)) / MINUTE;
 }
 
+/** The runs grid's fixed column widths in px; the issue column comes from its longest label and the title is flexible. */
+export const RUN_COLUMNS = { state: 96, elapsed: 64, profile: 128, cost: 60, links: 84, stop: 84 } as const;
+/** The title never gets less than this; the table scrolls sideways in a narrower column instead of squeezing it away. */
+export const TITLE_MIN = 160;
+const GRID_GAP = 10;
+const GRID_PAD = 14;
+/** The px per `ch` the issue column is sized from (the mono face at 12px). */
+const CH_PX = 7.5;
+
 /** The runs grid. Every row is its own grid, so the issue column is one width for the whole table, from its longest label. */
 function columns(issueCh: number): string {
-  return `96px max(52px, ${issueCh + 2}ch) minmax(0, 1fr) 64px 172px 60px 84px 128px`;
+  const c = RUN_COLUMNS;
+  return `${c.state}px max(52px, ${issueCh + 2}ch) minmax(${TITLE_MIN}px, 1fr) ${c.elapsed}px ${c.profile}px ${c.cost}px ${c.links}px ${c.stop}px`;
+}
+
+/** Where each column's box sits (px from the table's left edge) in a column `available` px wide. */
+export function runsLayout(issueCh: number, available: number): { boxes: Array<{ left: number; right: number }>; tableWidth: number } {
+  const c = RUN_COLUMNS;
+  const issue = Math.max(52, (issueCh + 2) * CH_PX);
+  const fixed = c.state + issue + c.elapsed + c.profile + c.cost + c.links + c.stop;
+  const tableWidth = Math.max(available, fixed + TITLE_MIN + 7 * GRID_GAP + 2 * GRID_PAD);
+  const title = tableWidth - fixed - 7 * GRID_GAP - 2 * GRID_PAD;
+  const widths = [c.state, issue, title, c.elapsed, c.profile, c.cost, c.links, c.stop];
+  let x = GRID_PAD;
+  const boxes = widths.map((w) => {
+    const box = { left: x, right: x + w };
+    x += w + GRID_GAP;
+    return box;
+  });
+  return { boxes, tableWidth };
 }
 
 function gridRow(cells: Child[], issueCh: number, props: Record<string, string>): HTMLElement {
+  const c = RUN_COLUMNS;
+  const fixed = c.state + c.elapsed + c.profile + c.cost + c.links + c.stop + TITLE_MIN + 7 * GRID_GAP + 2 * GRID_PAD;
   return css(el("div", { attrs: { role: "row" } }, ...cells), {
     display: "grid",
     "grid-template-columns": columns(issueCh),
-    gap: "10px",
+    "min-width": `calc(${fixed}px + max(52px, ${issueCh + 2}ch))`,
+    "box-sizing": "border-box",
+    gap: `${GRID_GAP}px`,
     "align-items": "center",
-    padding: "0 14px",
+    padding: `0 ${GRID_PAD}px`,
     "border-bottom": "1px solid var(--seam)",
     ...props,
   });
@@ -326,6 +357,7 @@ function runRow(s: Snapshot, run: Run, feed: FeedState, now: number, issueCh: nu
   const token = css(cell(issueTokenWithHover(runHover(run, asOf, waitReasons(s, run)))), { "justify-self": "start" });
 
   const title = css(cell(run.issue.title), {
+    "min-width": "0",
     "font-size": "13px",
     "white-space": "nowrap",
     overflow: "hidden",
@@ -333,6 +365,7 @@ function runRow(s: Snapshot, run: Run, feed: FeedState, now: number, issueCh: nu
     color: running ? "var(--text-1)" : "var(--text-2)",
   });
   title.setAttribute("title", run.issue.title);
+  title.setAttribute("tabindex", "0");
   if (run.escalated) {
     append(title, " ", css(el("span", { attrs: { "data-part": "escalated" } }, "▲ escalated"), {
       color: "var(--blocked)",
@@ -416,9 +449,15 @@ export function runsSection(s: Snapshot, feed: FeedState, now: number): HTMLElem
 
   const panel = css(el("div", { class: "oc-panel", attrs: { role: "table", "aria-labelledby": "oc-runs-h" } }), {
     position: "relative",
+    "overflow-x": "auto",
   });
   const caps = ["STATE", "ISSUE", "TITLE", "ELAPSED", "PROFILE · MODEL", "COST", "LINKS", ""].map((t, i) => {
-    const c = el("span", { class: "oc-cap", attrs: { role: "columnheader" } }, t);
+    const c = css(el("span", { class: "oc-cap", attrs: { role: "columnheader" } }, t), {
+      "min-width": "0",
+      overflow: "hidden",
+      "white-space": "nowrap",
+      "text-overflow": "ellipsis",
+    });
     return i === 5 ? css(c, { "text-align": "right" }) : c;
   });
   const shown = runs.slice(0, RUN_ROWS);
