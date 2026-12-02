@@ -366,6 +366,7 @@ function runRow(s: Snapshot, run: Run, feed: FeedState, now: number, issueCh: nu
   });
   title.setAttribute("title", run.issue.title);
   title.setAttribute("tabindex", "0");
+  title.classList.add("oc-runtitle");
   if (run.escalated) {
     append(title, " ", css(el("span", { attrs: { "data-part": "escalated" } }, "▲ escalated"), {
       color: "var(--blocked)",
@@ -979,15 +980,24 @@ export function wireHoverCards(root: HTMLElement): void {
   for (const wrap of root.querySelectorAll<HTMLElement>(".oc-tokenwrap")) {
     const card = wrap.querySelector<HTMLElement>(".oc-hover");
     if (!card) continue;
+    const doc = wrap.ownerDocument;
     const open = () => {
-      // Fixed, so the runs panel's sideways scroll doesn't clip or scroll the card.
+      // Open the card on the body, fixed to the window, so neither the runs
+      // panel's sideways scroll nor a filter on a degraded panel (which would
+      // become the fixed box's reference) clips or offsets it.
       const r = wrap.getBoundingClientRect();
       card.style.position = "fixed";
       card.style.top = `${r.bottom + 8}px`;
       card.style.left = `${r.left}px`;
+      doc.body.appendChild(card);
       card.classList.add("oc-hover--open");
+      doc.addEventListener("scroll", close, { capture: true, once: true });
     };
-    const close = () => card.classList.remove("oc-hover--open");
+    const close = () => {
+      card.classList.remove("oc-hover--open");
+      doc.removeEventListener("scroll", close, { capture: true });
+      if (card.parentElement !== wrap) wrap.appendChild(card);
+    };
     wrap.addEventListener("mouseenter", open);
     wrap.addEventListener("mouseleave", () => {
       if (!wrap.contains(document.activeElement)) close();

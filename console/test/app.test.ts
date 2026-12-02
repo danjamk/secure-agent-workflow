@@ -341,6 +341,19 @@ describe("the hover card", () => {
     wrap.dispatchEvent(new MouseEvent("mouseleave"));
     expect(card.classList.contains("oc-hover--open")).toBe(false);
   });
+
+  it("opens on the body, outside any filtered or scrolling panel, and returns on close", () => {
+    const { page } = desktop("working");
+    wireHoverCards(page);
+    const wrap = row(page, 42).querySelector<HTMLElement>(".oc-tokenwrap")!;
+    const card = wrap.querySelector<HTMLElement>(".oc-hover")!;
+    wrap.dispatchEvent(new MouseEvent("mouseenter"));
+    expect(card.parentElement).toBe(document.body);
+    expect(card.style.position).toBe("fixed");
+    wrap.dispatchEvent(new MouseEvent("mouseleave"));
+    expect(card.parentElement).toBe(wrap);
+    card.remove();
+  });
 });
 
 describe("helpers", () => {
