@@ -83,7 +83,7 @@ function barHover(b: HourBucket, id: string, edge: "left" | "right"): HTMLElemen
   for (const o of OUTCOMES) if (b.counts[o.state] > 0) rows.push([o.label, String(b.counts[o.state])]);
   rows.push(["source", b.sources.length === 0 ? "none" : b.sources.map((s) => `${s.source} ${s.count}`).join(" · ")]);
   for (const [term, value] of rows) append(grid, el("dt", {}, term), el("dd", {}, value));
-  const card = el("div", { class: "oc-hover", attrs: { role: "tooltip", id } }, el("div", { class: "oc-hover__title" }, hourTitle(b)), grid);
+  const card = el("div", { class: "oc-hover", attrs: { role: "tooltip", id, "data-edge": edge } }, el("div", { class: "oc-hover__title" }, hourTitle(b)), grid);
   return css(card, edge === "left" ? { left: "0" } : { left: "auto", right: "0" });
 }
 
@@ -136,7 +136,6 @@ export function runsChart(runs: Runs, now: number): HTMLElement {
       barHover(b, hoverId, i < CHART_HOURS / 2 ? "left" : "right"),
     );
     css(column, { flex: "1 1 0", "min-width": "0", height: "100%", display: "flex", "align-items": "flex-end" });
-    css(stack, { height: "100%" });
     // An empty hour keeps its slot and shows a hairline on the baseline.
     if (b.total === 0) css(column, { "border-bottom": "1px solid var(--seam)" });
     append(plot, column);

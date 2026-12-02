@@ -2,6 +2,7 @@
 // The runs-per-hour chart (#165), rendered from a fixture with runs in three hours and three outcomes.
 import { describe, expect, it } from "vitest";
 import { checkRuns, type Runs } from "../src/api";
+import { wireHoverCards } from "../src/app";
 import { CHART_HEIGHT, CHART_HOURS, hourBuckets, runsChart } from "../src/chart";
 
 type Raw = { runs: { runs: Array<Record<string, unknown>> } };
@@ -84,5 +85,17 @@ describe("runs chart", () => {
     const none = runsChart({ ...fixture, runs: [] }, NOW);
     expect(bars(none)).toHaveLength(CHART_HOURS);
     expect(none.querySelectorAll("[data-part=chart-seg]")).toHaveLength(0);
+  });
+
+  it("keeps a right-half card inside the window when wired", () => {
+    const c = runsChart(fixture, NOW);
+    document.body.replaceChildren(c);
+    wireHoverCards(c);
+    const last = bars(c)[23]!;
+    const card = last.querySelector<HTMLElement>(".oc-hover")!;
+    last.dispatchEvent(new Event("mouseenter"));
+    expect(card.style.left).toBe("auto");
+    expect(card.style.right).not.toBe("");
+    last.dispatchEvent(new Event("mouseleave"));
   });
 });

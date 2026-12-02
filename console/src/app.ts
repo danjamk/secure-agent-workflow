@@ -1106,13 +1106,23 @@ export function wireHoverCards(root: HTMLElement): void {
       const r = wrap.getBoundingClientRect();
       card.style.position = "fixed";
       card.style.top = `${r.bottom + 8}px`;
-      card.style.left = `${r.left}px`;
+      if (card.dataset.edge === "right") {
+        // Right-half chart bars: line the card's right edge up with the bar's, so it stays in the window.
+        card.style.left = "auto";
+        card.style.right = `${Math.max(0, doc.documentElement.clientWidth - r.right)}px`;
+      } else {
+        card.style.left = `${r.left}px`;
+      }
       doc.body.appendChild(card);
       card.classList.add("oc-hover--open");
       doc.addEventListener("scroll", close, { capture: true, once: true });
     };
     const close = () => {
       card.classList.remove("oc-hover--open");
+      if (card.dataset.edge === "right") {
+        card.style.left = "auto";
+        card.style.right = "0";
+      }
       doc.removeEventListener("scroll", close, { capture: true });
       if (card.parentElement !== wrap) wrap.appendChild(card);
     };
