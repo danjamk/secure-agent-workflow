@@ -11,7 +11,8 @@ import {
   reasonText,
   runsView,
   spendView,
-  utcClock,
+  clock,
+  utcTitle,
   waitingView,
   type WaitingCard,
 } from "../src/view";
@@ -36,9 +37,14 @@ const label = (card: WaitingCard) =>
     : card.kind;
 
 describe("formatting", () => {
-  it("prints UTC clock times, rounded to the minute", () => {
-    expect(utcClock("2026-11-24T19:36:52.500Z")).toBe("19:37");
-    expect(utcClock("2026-11-25T00:00:00Z")).toBe("00:00");
+  it("prints local clock times with a zone label, to the minute (the suite runs in America/Chicago)", () => {
+    expect(clock("2026-11-24T19:36:52.500Z")).toBe("1:36 PM CST");
+    expect(clock("2026-11-25T00:00:00Z")).toBe("6:00 PM CST");
+    expect(clock("2026-12-02T14:21:48Z")).toBe("8:21 AM CST");
+  });
+
+  it("gives the UTC time for hover and focus", () => {
+    expect(utcTitle("2026-12-02T14:21:48Z")).toBe("2026-12-02 14:21 UTC");
   });
 
   it("prints durations in hours and minutes", () => {
@@ -191,14 +197,14 @@ describe("runs", () => {
 });
 
 describe("spend today", () => {
-  it("forecasts $103 and a pause at 19:37 UTC, 5h 17m left, in the working state", () => {
+  it("forecasts $103 and a pause at 1:36 PM CST, 5h 17m left, in the working state", () => {
     const { factory } = fixture("working");
     const view = spendView(factory, at(factory.generatedAt));
     expect(view.burnUsdPerHour).toBe(6.4);
     expect(Math.round(view.forecastUsd!)).toBe(103);
     expect(view.runway).toMatchObject({ kind: "pauses", minutesLeft: 317 });
-    expect(view.runway.kind === "pauses" && utcClock(view.runway.at)).toBe("19:37");
-    expect(view.runwayLine).toBe("pauses 19:37 · 5h 17m");
+    expect(view.runway.kind === "pauses" && clock(view.runway.at)).toBe("1:36 PM CST");
+    expect(view.runwayLine).toBe("pauses 1:36 PM CST · 5h 17m");
     expect(view.zone).toBe("safe");
     expect(view.cautionUsd).toBe(60);
   });
@@ -222,7 +228,7 @@ describe("spend today", () => {
   it("counts down the time left from now, against the same pause time", () => {
     const { factory } = fixture("working");
     const view = spendView(factory, at("2026-11-24T15:20:00Z"));
-    expect(view.runwayLine).toBe("pauses 19:37 · 4h 17m");
+    expect(view.runwayLine).toBe("pauses 1:36 PM CST · 4h 17m");
   });
 
   it("reads within limit today when the forecast stays under the limit", () => {
@@ -277,19 +283,19 @@ describe("spend today", () => {
     expect(spendView(factory, at(factory.generatedAt)).zone).toBe("limit");
   });
 
-  it("reads paused · resets 00:00 when paused for spend", () => {
+  it("reads paused · resets 6:00 PM CST when paused for spend", () => {
     const { factory } = fixture("paused-spend");
     const view = spendView(factory, at(factory.generatedAt));
     expect(view.zone).toBe("limit");
     expect(view.runway).toEqual({ kind: "paused", resetsAt: "2026-11-25T00:00:00Z" });
-    expect(view.runwayLine).toBe("paused · resets 00:00");
+    expect(view.runwayLine).toBe("paused · resets 6:00 PM CST");
   });
 
   it("pauses now when spend has reached the limit before the coordinator says so", () => {
     const { factory } = fixture("paused-spend");
     factory.spend.paused = false;
     const view = spendView(factory, at(factory.generatedAt));
-    expect(view.runwayLine).toBe("pauses 19:40 · 0m");
+    expect(view.runwayLine).toBe("pauses 1:40 PM CST · 0m");
   });
 
   it("keeps only today's hours for the Runway face", () => {

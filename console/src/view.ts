@@ -28,11 +28,19 @@ export const TOP_RUNS = 4;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-/** "19:37": the UTC clock time, rounded to the nearest minute. */
-export function utcClock(at: string | number): string {
-  const ms = Math.round((typeof at === "number" ? at : Date.parse(at)) / MINUTE) * MINUTE;
-  const d = new Date(ms);
-  return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+const clockFormat = () =>
+  new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZoneName: "short" });
+
+const toMs = (at: string | number) => Math.floor((typeof at === "number" ? at : Date.parse(at)) / MINUTE) * MINUTE;
+
+/** "8:21 AM CST": the time in the browser's time zone, truncated to the minute, as a clock shows it. The data stays UTC. */
+export function clock(at: string | number): string {
+  return clockFormat().format(toMs(at)).replace(/\u202f/g, " ");
+}
+
+/** "2026-12-02 14:21 UTC": the same moment in UTC, for hover and focus. */
+export function utcTitle(at: string | number): string {
+  return `${new Date(toMs(at)).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 }
 
 /** "5h 17m", "17m", "0m". */
@@ -282,9 +290,9 @@ export function spendView(factory: Factory, now: number): SpendView {
 
   const runwayLine =
     runway.kind === "paused"
-      ? `paused · resets ${utcClock(resetsAt)}`
+      ? `paused · resets ${clock(resetsAt)}`
       : runway.kind === "pauses"
-        ? `pauses ${utcClock(runway.at)} · ${duration(runway.minutesLeft)}`
+        ? `pauses ${clock(runway.at)} · ${duration(runway.minutesLeft)}`
         : runway.kind === "within"
           ? "within limit today"
           : "no burn rate yet";
@@ -427,13 +435,13 @@ export function usageWindowLabel(window: string): string {
   return w.replace(/[_-]+/g, " ").trim() || "usage";
 }
 
-/** "19:37 UTC", with the weekday when it isn't on the `ref` day: "Mon 14:00 UTC". */
-export function utcWhen(at: string | number, ref: string | number): string {
+/** "7:37 PM CST", with the weekday when it isn't on the `ref` day, locally: "Mon 2:00 PM CST". */
+export function when(at: string | number, ref: string | number): string {
   const ms = typeof at === "number" ? at : Date.parse(at);
   const refMs = typeof ref === "number" ? ref : Date.parse(ref);
-  const sameDay = Math.floor(ms / DAY) === Math.floor(refMs / DAY);
-  const weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(ms).getUTCDay()];
-  return `${sameDay ? "" : `${weekday} `}${utcClock(ms)} UTC`;
+  const day = (t: number) => new Date(t).toDateString();
+  const weekday = new Intl.DateTimeFormat("en-US", { weekday: "short" }).format(ms);
+  return `${day(ms) === day(refMs) ? "" : `${weekday} `}${clock(ms)}`;
 }
 
 export type SubscriptionView = {
@@ -456,8 +464,8 @@ export function subscriptionView(factory: Factory, now: number): SubscriptionVie
           window: usageWindowLabel(hit.window),
           at: hit.at,
           resetsAt: hit.resetsAt,
-          hitText: utcWhen(hit.at, hit.at),
-          resetsText: hit.resetsAt === null ? null : utcWhen(hit.resetsAt, hit.at),
+          hitText: when(hit.at, hit.at),
+          resetsText: hit.resetsAt === null ? null : when(hit.resetsAt, hit.at),
         }
       : null;
 

@@ -21,7 +21,7 @@
 import { ApiError, getRuns, stopRun, type Fetch, type Run, type Runs } from "./api.js";
 import { stopControl, type StopState } from "./components.js";
 import { el } from "./dom.js";
-import { utcClock } from "./view.js";
+import { clock } from "./view.js";
 
 /** How long the operator holds Stop. Design assumption: tune it in testing (Stop.md). */
 export const HOLD_MS = 1_500;
@@ -197,7 +197,7 @@ export function createStopController(options: StopOptions): StopController {
     locals.delete(key);
     if (run?.state === "stopped") {
       const by = run.stoppedBy === null ? "" : ` by @${run.stoppedBy}`;
-      const at = run.stoppedAt === null ? "" : ` at ${utcClock(run.stoppedAt)} UTC`;
+      const at = run.stoppedAt === null ? "" : ` at ${clock(run.stoppedAt)}`;
       announce(`Run ${run.issue.number} stopped${by}${at}`);
     }
     options.changed();

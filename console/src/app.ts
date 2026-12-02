@@ -15,6 +15,7 @@
  * every action except Stop is a link out to GitHub.
  */
 import { runsChart } from "./chart.js";
+import { loadVersion, versionFooter, type VersionInfo } from "./version.js";
 import { getFactory, getRuns, getWaiting, type Factory, type Fetch, type Run, type Runs, type Waiting } from "./api.js";
 import {
   alarmCard,
@@ -53,7 +54,7 @@ import {
   shareView,
   spendView,
   subscriptionView,
-  utcClock,
+  clock,
   waitingView,
   type FeedState,
 } from "./view.js";
@@ -261,14 +262,14 @@ export function bannerRow(s: Snapshot | null, feed: FeedState, layout: Layout = 
   if (spendPaused && s) {
     const { spend, pause } = s.factory;
     lamps.push(lamp("▲ QUEUE", "paused for spend"));
-    const at = pause?.reason === "spend" ? ` at ${utcClock(pause.since)}` : "";
+    const at = pause?.reason === "spend" ? ` at ${clock(pause.since)}` : "";
     append(
       message,
       css(
         el(
           "span",
           {},
-          `Daily limit of ${limitUsd(spend.limitUsd)} reached${at}. No new runs start until the reset at ${utcClock(spend.resetsAt)} UTC or until the limit is raised.`,
+          `Daily limit of ${limitUsd(spend.limitUsd)} reached${at}. No new runs start until the reset at ${clock(spend.resetsAt)} or until the limit is raised.`,
         ),
         { "font-size": "14px" },
       ),
@@ -276,7 +277,7 @@ export function bannerRow(s: Snapshot | null, feed: FeedState, layout: Layout = 
   }
   if (lost) {
     if (!spendPaused) lamps.push(lamp("▲ FEED", "lost"));
-    const since = feed.lastFreshAt === null ? "No update has arrived yet" : `Showing the last update from ${utcClock(feed.lastFreshAt)}`;
+    const since = feed.lastFreshAt === null ? "No update has arrived yet" : `Showing the last update from ${clock(feed.lastFreshAt)}`;
     const stop = s?.factory.stopAvailable ? " · Stop still works" : "";
     append(message, css(el("span", { attrs: { "data-part": "feed-note" } }, `${since}${stop}`), { ...MONO, color: "var(--text-3)", "margin-left": "auto" }));
   }
@@ -472,7 +473,7 @@ function runRow(s: Snapshot, run: Run, feed: FeedState, now: number, issueCh: nu
   const elapsed = css(cell(duration(elapsedMinutes(run, asOf))), { ...MONO, color: dim });
   const profileText =
     run.state === "stopped" && run.stoppedBy !== null
-      ? `@${run.stoppedBy}${run.stoppedAt === null ? "" : ` ${utcClock(run.stoppedAt)}`}`
+      ? `@${run.stoppedBy}${run.stoppedAt === null ? "" : ` ${clock(run.stoppedAt)}`}`
       : `${shortProfile(run.profile)} · ${run.model}`;
   const profile = css(cell(profileText), {
     "font-family": "var(--font-mono)",
@@ -547,7 +548,7 @@ function runsSummary(runs: Run[]): string {
 export function runsSection(s: Snapshot, feed: FeedState, now: number, stops: StopView = feedStops): HTMLElement {
   const lost = feed.state === "lost";
   const runs = runsView(s.runs);
-  const cap = lost && feed.lastFreshAt !== null ? `LAST KNOWN · ${utcClock(feed.lastFreshAt)}` : "LAST 24 H · NEWEST FIRST";
+  const cap = lost && feed.lastFreshAt !== null ? `LAST KNOWN · ${clock(feed.lastFreshAt)}` : "LAST 24 H · NEWEST FIRST";
   const allRuns = textLink("All runs", RUNS_URL);
   if (allRuns) css(allRuns, { ...MONO, "margin-left": "auto" });
   const head = sectionHead("oc-runs-h", "Runs", el("span", { class: "oc-cap" }, cap), allRuns);
@@ -871,13 +872,13 @@ export function pagerNotice(s: Snapshot | null, feed: FeedState): HTMLElement | 
   if (spendPaused && s) {
     const { spend } = s.factory;
     lines.push(
-      css(el("span", { attrs: { "data-part": "spend-note" } }, `▲ Queue paused for spend. Daily limit of ${limitUsd(spend.limitUsd)} reached; no new runs start until ${utcClock(spend.resetsAt)} UTC.`), {
+      css(el("span", { attrs: { "data-part": "spend-note" } }, `▲ Queue paused for spend. Daily limit of ${limitUsd(spend.limitUsd)} reached; no new runs start until ${clock(spend.resetsAt)}.`), {
         color: "var(--text-1)",
       }),
     );
   }
   if (lost) {
-    const since = feed.lastFreshAt === null ? "No update has arrived yet." : `Showing the last update from ${utcClock(feed.lastFreshAt)}.`;
+    const since = feed.lastFreshAt === null ? "No update has arrived yet." : `Showing the last update from ${clock(feed.lastFreshAt)}.`;
     const stop = s?.factory.stopAvailable ? " Stop still works." : "";
     lines.push(el("span", { attrs: { "data-part": "feed-note" } }, `${since}${stop}`));
   }
@@ -1024,7 +1025,7 @@ function pagerRow(run: Run, lost: boolean, stops: StopView): HTMLElement {
   });
   const stoppedBy = run.state === "stopped" && run.stoppedBy !== null;
   const right = stoppedBy
-    ? css(mono(`@${run.stoppedBy}${run.stoppedAt === null ? "" : ` ${utcClock(run.stoppedAt)}`}`, "var(--text-3)"), { "font-size": "11px" })
+    ? css(mono(`@${run.stoppedBy}${run.stoppedAt === null ? "" : ` ${clock(run.stoppedAt)}`}`, "var(--text-3)"), { "font-size": "11px" })
     : mono(run.costUsd === null ? "·" : usd(run.costUsd));
   right.setAttribute("data-part", stoppedBy ? "stopped-by" : "cost");
   css(right, { "white-space": "nowrap" });
@@ -1193,6 +1194,7 @@ export function startApp(options: AppOptions): App {
   let lastBody = "";
   /** Bumped when a stop's poll hands the page newer runs than a refresh in flight may carry. */
   let adoptions = 0;
+  let version: VersionInfo | null = null;
 
   const layout = (): Layout => (media.matches ? "pager" : "desktop");
   const columns = (): Columns => (wideMedia.matches ? "three" : "two");
@@ -1229,11 +1231,16 @@ export function startApp(options: AppOptions): App {
   function render(force = false): void {
     const t = now();
     const f = feed();
-    const key = JSON.stringify([layout(), columns(), f.state, Math.floor(t / MINUTE), dataVersion]);
+    const key = JSON.stringify([layout(), columns(), f.state, Math.floor(t / MINUTE), dataVersion, version]);
     if (!force && key === renderedKey) {
       if (f.state === "lost") {
         const chip = root.querySelector(".oc-header .oc-feed");
-        if (chip) chip.replaceWith(feedStatus(f, { clock: true }));
+        if (chip) {
+          const hadFocus = document.activeElement === chip;
+          const next = feedStatus(f, { clock: true });
+          chip.replaceWith(next);
+          if (hadFocus) next.focus();
+        }
       }
       return;
     }
@@ -1245,7 +1252,7 @@ export function startApp(options: AppOptions): App {
     const view = layout() === "pager" ? renderPager(snapshot, f, t, stops.view) : renderDesktop(snapshot, f, t, stops.view, columns());
     // The pager has no issue hover cards, but its API-equivalent captions open theirs the same way.
     wireHoverCards(view);
-    root.replaceChildren(view);
+    root.replaceChildren(view, ...(version === null ? [] : [versionFooter(version)]));
     renderedKey = key;
 
     if (focused >= 0) root.querySelectorAll<HTMLElement>(FOCUSABLE)[focused]?.focus();
@@ -1289,6 +1296,11 @@ export function startApp(options: AppOptions): App {
 
   render(true);
   loop();
+  void loadVersion(fetchFn ?? ((input, init) => fetch(input, init))).then((info) => {
+    if (stopped || info === null) return;
+    version = info;
+    render();
+  });
 
   return {
     refresh,

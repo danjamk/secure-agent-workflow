@@ -280,7 +280,7 @@ describe("after the request", () => {
     expect(live()).toBe("Stopping run 42");
     n.state.runs = "stopped";
     await advance(POLL_MS);
-    expect(live()).toBe("Run 42 stopped by @danjamk at 14:21 UTC");
+    expect(live()).toBe("Run 42 stopped by @danjamk at 8:21 AM CST");
     app.stop();
   });
 
@@ -320,7 +320,7 @@ describe("after the request", () => {
     const row = runRow(root)!;
     expect(row.dataset.state).toBe("stopped");
     expect(root.querySelector('button.oc-stop[data-stop-issue="42"]')).toBeNull();
-    expect(text(row.querySelector('[data-part="profile"]'))).toBe("@danjamk 14:21");
+    expect(text(row.querySelector('[data-part="profile"]'))).toBe("@danjamk 8:21 AM CST");
     expect(text(row.nextElementSibling)).toContain("sandbox torn down");
     app.stop();
   });
@@ -522,7 +522,7 @@ describe("while the feed is lost", () => {
     await advance(POLL_MS);
     expect(runRow(root)?.dataset.state).toBe("stopped");
     expect(text(root)).not.toContain("Stop sent. It confirms");
-    expect(live()).toBe("Run 42 stopped by @danjamk at 14:21 UTC");
+    expect(live()).toBe("Run 42 stopped by @danjamk at 8:21 AM CST");
     app.stop();
   });
 
