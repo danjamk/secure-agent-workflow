@@ -65,6 +65,10 @@ Do these in the factory account, once. Cloudflare has renamed some of these menu
 
 Not yet checked: whether the token arrives as the header or only as the cookie. Either way works. And the log itself is the agent's raw event stream, one JSON object per line, which is complete but hard to read. #108 adds a readable view.
 
+## Stop
+
+Stop is the console's only action (ADR-010), and it appears only when `api/factory` says `stopAvailable` is true, so a snapshot feed shows none. The operator holds it for 1.5 seconds, by pointer or by holding Space or Enter. Releasing early, leaving the button or hiding the page sends nothing. A completed hold sends one `POST api/runs/<repo>/<issue>/stop` with `Content-Type: application/json` and the body `{}`, then reads `api/runs` every 2 seconds, showing each stop step, until the run reads stopped, with who stopped it and when. A failed request shows its error and leaves the run running. While the feed is lost Stop still sends, and says it confirms when the feed returns. Each state is announced through an `aria-live` region. The code is `src/stop.ts`; `test/stop.test.ts` has the cases.
+
 ## Static builds for local hosts
 
 A local host, such as klondike, serves the console as static files next to its snapshot feed (ADR-012). It never builds the console itself: that would run package installs as an admin on a machine where agents run.
