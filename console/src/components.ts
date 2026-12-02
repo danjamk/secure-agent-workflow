@@ -355,7 +355,7 @@ export function plainReason(text: string | null | undefined, cutAtColon = false)
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     // Markdown pairs only: `code`, **bold**, __bold__. Lone * _ ~ stay (globs, identifiers, paths).
     .replace(/`([^`]*)`/g, "$1")
-    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/(^|[\s(])\*\*([^*\s](?:[^*]*[^*\s])?)\*\*(?=[\s).,;:!?]|$)/g, "$1$2")
     .replace(/(^|\s)__([^_]+)__(?=\s|$)/g, "$1$2")
     .replace(/`/g, "")
     .replace(/^[\s:;,\-–—>#]+/, "");

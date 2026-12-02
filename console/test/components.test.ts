@@ -682,6 +682,7 @@ describe("plainReason", () => {
     expect(plainReason("changes gate/**")).toBe("Changes gate/**");
     expect(plainReason("touches .github/workflows/*")).toBe("Touches .github/workflows/*");
     expect(plainReason("renames `user_id` in ~/.config")).toBe("Renames user_id in ~/.config");
+    expect(plainReason("Should I change gate/** or deploy/**?")).toBe("Should I change gate/** or deploy/**?");
     expect(plainReason(".github/x is changed")).toBe(".github/x is changed");
   });
   it("strips Markdown pairs and leading punctuation", () => {
