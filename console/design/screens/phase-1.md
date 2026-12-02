@@ -11,9 +11,9 @@ Two screens, one per device, plus their states. Phase 1 is read-only except for 
 
 ## Layout
 
-**Pager:** one scrolling column. Header (product name, feed status, operator login), then the three sections stacked: Waiting on you, Runs, Spend today. No tabs and no second screen.
+**Pager:** one scrolling column. Header (product name, feed status, operator login), then the sections stacked: Now, Waiting on you, Next, Runs, Spend today. No tabs and no second screen.
 
-**Control room:** header across the top (product name, repos and active waves, slots used, merged today, feed status, operator login), then three columns: Waiting on you (400px), Runs (fluid), Spend today (320px). A banner row appears under the header for a factory-wide condition (queue paused for spend, feed lost).
+**Control room:** header across the top (product name, repos and active waves, slots used, merged today, feed status, operator login), then three columns: Waiting on you (400px), the runs column (fluid: Now, Next, then Runs), Spend today (320px). A banner row appears under the header for a factory-wide condition (queue paused for spend, feed lost).
 
 ## 1. Waiting on you
 
@@ -30,7 +30,15 @@ An item leaves the list when it is resolved in GitHub. There is no acknowledge i
 
 Empty state: a well with a check glyph, "Line running normally", and one line of context ("No blocked runs, approvals or failures. 9 merged today.").
 
-## 2. Runs
+## 2. Now and Next
+
+Built from existing parts: `oc-panel`, `StatusGlyph`, `IssueToken` (with its hover card on desktop) and the quiet `oc-tag`. They have no screen in the approved artboards.
+
+**Now** sits at the top of the runs column on desktop and first on the pager. One row per running run, longest-running first: state, issue, source (combined feed only), title, profile and model, elapsed, cost so far. On the pager a row wraps to two lines. Read-only: Stop stays on the run's row under Runs. With nothing running it reads "Nothing running", and one line per pause (`factory.pause`, or each paused source's `pause` on a combined feed): "Queue paused for spend", "source-c paused by @danjamk: Rotating the agent token".
+
+**Next** is `factory.queue` in the feed's order: issue, source, title and the first wait reason in words ("waiting for #158", "area:provision held by #158", "no free run slot", "daily spend cap", "queue paused"), with "+ N more" when the feed gave more. The issue token's hover card lists them all. The first 8 show; the rest link out as "N more queued". Empty: "Nothing queued."
+
+## 3. Runs
 
 Runs from the last 24 hours, newest first, across all watched repos. Older runs link out ("All runs ↗", "6 more today").
 
@@ -40,7 +48,7 @@ Runs from the last 24 hours, newest first, across all watched repos. Older runs 
 
 **Hover card** (desktop only): hovering or focusing an issue token opens `oc-hover` with title, state and elapsed, repo, wave, area and whether it holds the lock, profile, expected tier, budget use, and what it blocks. Clicking the token opens the issue in GitHub in Phase 1.
 
-## 3. Spend today
+## 4. Spend today
 
 **Desktop:** the `EnvelopeDial` spend gauge, Dial face by default, with the Dial/Runway toggle; the choice is remembered per device. Below it, cost by run today: the top four as bullet bars, then "+ N more · $X total". Per-run costs must add up to the gauge's value.
 

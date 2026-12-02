@@ -126,6 +126,7 @@ export type Factory = Origin & {
   pause: Pause;
   /** Each issue waiting to start, with every reason (spec 0002, Waiting reasons). */
   queue: Array<{
+    source?: string; // combined feed only, when the feed tags it
     repo: string;
     issue: { number: number; title: string; url: string };
     reasons: Array<{ kind: WaitReasonKind; detail: string }>;
@@ -319,6 +320,7 @@ export const checkFactory = record<Factory>({
   pause,
   queue: list(
     record<Factory["queue"][number]>({
+      source: optional(str),
       repo: str,
       issue: issueLink,
       reasons: list(

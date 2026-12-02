@@ -9,6 +9,7 @@ import {
   REFRESH_MS,
   renderDesktop,
   renderPager,
+  NEXT_ROWS,
   RUN_ROWS,
   shortProfile,
   startApp,
@@ -20,7 +21,17 @@ import { costView, feedState, runsView, waitingView, type FeedState } from "../s
 type Raw = { waiting: unknown; runs: unknown; factory: unknown };
 
 const raw = import.meta.glob<Raw>("./fixtures/*.json", { eager: true, import: "default" });
-const NAMES = ["working", "healthy", "paused-spend", "paused-operator", "stopping", "stopped"];
+const NAMES = [
+  "working",
+  "healthy",
+  "paused-spend",
+  "paused-operator",
+  "stopping",
+  "stopped",
+  "combined-running",
+  "idle-empty-queue",
+  "combined-paused-source",
+];
 
 function rawFixture(name: string): Raw {
   const f = raw[`./fixtures/${name}.json`];
@@ -347,7 +358,7 @@ describe("the pager", () => {
     const { page } = pager("working");
     expect(page.dataset.layout).toBe("pager");
     const sections = [...page.querySelectorAll<HTMLElement>("[data-section]")].map((n) => n.dataset.section);
-    expect(sections).toEqual(["waiting", "runs", "spend"]);
+    expect(sections).toEqual(["now", "waiting", "next", "runs", "spend"]);
     expect(page.querySelectorAll('[data-section="waiting"] .oc-alarm.oc-alarm--compact')).toHaveLength(3);
     expect(text(q(page, '[data-part="waiting-count"]'))).toBe("3");
     expect(runRows(page)).toHaveLength(7);
@@ -579,5 +590,143 @@ describe("the app shell", () => {
 
   it("asks for the pager by width", () => {
     expect(PAGER_QUERY).toBe("(max-width: 759.98px)");
+  });
+});
+
+// ---- Now and Next ----------------------------------------------------------
+
+const rows = (page: Element, selector: string) => [...page.querySelectorAll<HTMLElement>(selector)];
+const nowRows = (page: Element) => rows(page, '[data-section="now"] [data-now]');
+const nextRows = (page: Element) => rows(page, '[data-section="next"] [data-queued]');
+const compact = (node: Element | null | undefined) => text(node).replace(/\s+/g, " ").trim();
+
+for (const layout of ["desktop", "pager"] as const) {
+  const render = (name: string, state: "live" | "lost" = "live") => (layout === "desktop" ? desktop(name, state) : pager(name, state));
+
+  describe(`Now and Next on the ${layout}`, () => {
+    it("shows each running run with its source, title, profile, elapsed and cost so far", () => {
+      const { page } = render("combined-running");
+      const rs = nowRows(page);
+      expect(rs.map((r) => r.dataset.now)).toEqual(["secure-agent-workflow-42-1402", "reference-build-50-1414"]);
+      expect(compact(q(page, '[data-part="now-count"]'))).toBe("2");
+      const r42 = rs[0]!;
+      expect(compact(r42)).toContain("factory");
+      expect(compact(r42)).toContain("#42");
+      expect(compact(r42)).toContain("Snapshot the run profile at dispatch");
+      expect(compact(q(r42, '[data-part="profile"]'))).toMatch(/^standard-med · \S+/);
+      expect(compact(q(r42, '[data-part="source"]'))).toBe("factory");
+      // 14:02 to 14:20:05 on the fixture's clock.
+      expect(compact(q(r42, '[data-part="elapsed"]'))).toBe("18m");
+      expect(compact(q(r42, '[data-part="cost"]'))).toBe("$7.18");
+      expect(compact(rs[1]!)).toContain("source-b");
+      expect(compact(rs[1]!)).toContain("running");
+    });
+
+    it("keeps Now read-only: Stop stays on the run rows", () => {
+      const { page } = render("combined-running");
+      expect(q(q(page, '[data-section="now"]')!, "button")).toBeNull();
+    });
+
+    it("leaves a run's row under Runs as it was", () => {
+      const { page } = render("combined-running");
+      expect(runRows(page).map((r) => r.dataset.run)).toHaveLength(4);
+    });
+
+    it("lists the queue in order with the first reason in words, and how many more", () => {
+      const { page } = render("combined-running");
+      const rs = nextRows(page);
+      expect(rs.map((r) => compact(q(r, ".oc-token")))).toEqual(["#43", "#44", "#51", "#52", "#53", "#54"]);
+      expect(rs.map((r) => compact(q(r, '[data-part="reason"]')))).toEqual([
+        "waiting for #42 · +1 more",
+        "area:orchestrator held by #42 · +1 more",
+        "no free run slot",
+        "daily spend cap",
+        "queue paused",
+        "waiting on the vendor sandbox",
+      ]);
+      expect(rs.map((r) => compact(q(r, '[data-part="source"]')))).toEqual(["factory", "factory", "source-b", "source-c", "source-c", "source-b"]);
+      expect(compact(rs[0]!)).toContain("Gate dispatch on the run profile");
+      // The row words its own first reason: no second, differently ordered badge.
+      expect(rs.every((r) => r.querySelector(".oc-reason") === null)).toBe(true);
+      expect(compact(q(page, '[data-part="next-count"]'))).toBe("6");
+    });
+
+    it("says Nothing running with the paused source's reason", () => {
+      const { page } = render("combined-paused-source");
+      expect(nowRows(page)).toHaveLength(0);
+      expect(compact(q(page, '[data-part="now-empty"]'))).toBe("Nothing running");
+      expect(rows(page, '[data-part="now-pause"]').map((n) => compact(n))).toEqual([
+        "source-c paused by @danjamk: Rotating the agent token",
+      ]);
+    });
+
+    it("says why a single-source feed is paused, when nothing is running", () => {
+      const s = fixture("paused-operator");
+      for (const r of s.runs.runs) if (r.state === "running") r.state = "merged";
+      const { feed, now } = live(s);
+      const page = layout === "desktop" ? renderDesktop(s, feed, now) : renderPager(s, feed, now);
+      document.body.replaceChildren(page);
+      expect(compact(q(page, '[data-part="now-empty"]'))).toBe("Nothing running");
+      expect(rows(page, '[data-part="now-pause"]').map((n) => compact(n))).toEqual([
+        "Queue paused by @danjamk: Rotating the agent token",
+      ]);
+    });
+
+    it("shows an empty queue calmly, with nothing running and no reason", () => {
+      const { page } = render("idle-empty-queue");
+      expect(compact(q(page, '[data-part="now-empty"]'))).toBe("Nothing running");
+      expect(q(page, '[data-part="now-pause"]')).toBeNull();
+      expect(compact(q(page, '[data-part="next-empty"]'))).toBe("Nothing queued.");
+      expect(compact(q(page, '[data-part="next-count"]'))).toBe("0");
+      expect(nextRows(page)).toHaveLength(0);
+    });
+
+    it("names no source on a single-source feed", () => {
+      const { page } = render("working");
+      expect(q(page, '[data-section="now"] [data-part="source"]')).toBeNull();
+      expect(q(page, '[data-section="next"] [data-part="source"]')).toBeNull();
+      expect(nextRows(page).map((r) => compact(q(r, '[data-part="reason"]')))).toEqual(["waiting for #42", "waiting for #43 · +1 more"]);
+    });
+
+    it("strikes through running figures and reads running? when the feed is lost", () => {
+      const { page } = render("combined-running", "lost");
+      const r = nowRows(page)[0]!;
+      expect(compact(r)).toContain("running?");
+      expect(q(r, '[data-part="elapsed"]')!.classList.contains("oc-stale")).toBe(true);
+      expect(q(r, '[data-part="cost"]')!.classList.contains("oc-stale")).toBe(true);
+      expect(q(page, '[data-section="next"] .oc-degraded')).not.toBeNull();
+    });
+
+    it("caps Next and links the rest to the queue in GitHub", () => {
+      const s = fixture("combined-running");
+      const first = s.factory.queue[0]!;
+      s.factory.queue = Array.from({ length: NEXT_ROWS + 3 }, (_, i) => ({ ...first, issue: { ...first.issue, number: 100 + i } }));
+      const { feed, now } = live(s);
+      const page = layout === "desktop" ? renderDesktop(s, feed, now) : renderPager(s, feed, now);
+      document.body.replaceChildren(page);
+      expect(nextRows(page)).toHaveLength(NEXT_ROWS);
+      expect(compact(q(page, '[data-part="next-count"]'))).toBe(String(NEXT_ROWS + 3));
+      const more = [...page.querySelectorAll<HTMLAnchorElement>('[data-section="next"] a')].find((a) => compact(a).startsWith("3 more queued"));
+      expect(more?.getAttribute("href")).toMatch(/^https:\/\/github\.com\//);
+    });
+  });
+}
+
+describe("where Now and Next sit", () => {
+  it("puts them at the top of the runs column on the control room", () => {
+    const { page } = desktop("combined-running");
+    const column = q(page, '[data-part="runs-column"]')!;
+    expect([...column.children].map((c) => (c as HTMLElement).dataset.section)).toEqual(["now", "next", "runs"]);
+  });
+
+  it("orders the pager: Now, Waiting on you, Next, Runs, Spend today", () => {
+    const { page } = pager("combined-running");
+    expect([...page.querySelectorAll<HTMLElement>("[data-section]")].map((n) => n.dataset.section)).toEqual([
+      "now",
+      "waiting",
+      "next",
+      "runs",
+      "spend",
+    ]);
   });
 });
