@@ -12,7 +12,6 @@ import {
   NEXT_ROWS,
   RUN_ROWS,
   TITLE_MIN,
-  runsLayout,
   shortProfile,
   startApp,
   wireHoverCards,
@@ -74,7 +73,7 @@ function desktop(name: string, state: "live" | "lost" = "live"): { s: Snapshot; 
 const text = (node: Element | null | undefined) => node?.textContent ?? "";
 const q = (page: Element, selector: string) => page.querySelector<HTMLElement>(selector);
 const runRows = (page: Element) => [...page.querySelectorAll<HTMLElement>('[data-section="runs"] [data-run]')];
-const row = (page: Element, issue: number) => runRows(page).find((r) => text(r.querySelector(".oc-token")) .endsWith(`#${issue}`))!;
+const row = (page: Element, issue: number) => runRows(page).find((r) => text(r.querySelector(".oc-issue")).endsWith(`#${issue}`))!;
 /** The dial's readout: the gauge's own text, not a run's cost. */
 const gaugeText = (page: Element) => text(q(page, '[data-section="spend"] .oc-gauge'));
 
@@ -134,35 +133,33 @@ describe("the working fixture", () => {
     expect(heads).toEqual(["BLOCKED", "TIER 2", "FAILED"]);
   });
 
-  it("lists runs newest first, running rows 52px and tinted, others 44px", () => {
+  it("lists runs newest first on one row height, running rows tinted", () => {
     const { s, page } = desktop("working");
     expect(runRows(page).map((r) => r.dataset.run)).toEqual(runsView(s.runs).map((r) => r.id));
     for (const r of runRows(page)) {
       const running = r.dataset.state === "running";
-      expect(r.style.getPropertyValue("height")).toBe(running ? "52px" : "44px");
+      expect(r.style.getPropertyValue("min-height")).toBe("56px");
       expect(r.style.getPropertyValue("background") !== "").toBe(running);
     }
   });
 
-  it("sizes the issue column to its repo label", () => {
+  it("gives the header row the rows' columns", () => {
     const { page } = desktop("working");
-    const cols = row(page, 42).style.getPropertyValue("grid-template-columns");
-    expect(cols).toMatch(/max\(52px, \d+ch\)/);
-    const heads = page.querySelector('[role="row"]') as HTMLElement;
-    expect(heads.style.getPropertyValue("grid-template-columns")).toBe(cols);
+    const heads = page.querySelector('[data-section="runs"] [role="row"]') as HTMLElement;
+    expect(heads.style.getPropertyValue("grid-template-columns")).toBe(row(page, 42).style.getPropertyValue("grid-template-columns"));
   });
 
-  it("fills every column of a running row", () => {
+  it("fills every column of a running row: the title over its meta line", () => {
     const { page } = desktop("working");
     const r = row(page, 42);
     const cells = [...r.children].map(text);
     expect(cells[0]).toBe("running");
+    expect(text(r.querySelector('[data-part="title"]'))).toBe("Snapshot the run profile at dispatch");
+    expect(text(r.querySelector('[data-part="elapsed"]'))).toBe("18m");
+    expect(text(r.querySelector('[data-part="profile"]'))).toBe("standard-med · sonnet-4.5");
     expect(cells[1]).toContain("#42");
-    expect(cells[2]).toBe("Snapshot the run profile at dispatch");
-    expect(cells[3]).toBe("18m");
-    expect(cells[4]).toBe("standard-med · sonnet-4.5");
-    expect(cells[5]).toBe("$7.18");
-    expect(cells[6]).toBe("PR ↗Log ↗");
+    expect(cells[2]).toBe("$7.18");
+    expect(cells[3]).toBe("PR ↗Log ↗");
     expect(r.querySelector(".oc-stop")?.getAttribute("aria-label")).toBe("Hold to stop run 42");
   });
 
@@ -174,7 +171,7 @@ describe("the working fixture", () => {
 
   it("links a run without a PR to its issue", () => {
     const { page } = desktop("working");
-    const links = [...row(page, 48).children[6]!.querySelectorAll("a")].map(text);
+    const links = [...row(page, 48).children[3]!.querySelectorAll("a")].map(text);
     expect(links).toEqual(["Issue ↗", "Log ↗"]);
   });
 
@@ -284,16 +281,16 @@ describe("feed lost", () => {
     expect(text(q(page, '[data-part="waiting-count"]'))).toBe("3 · last known");
     expect(q(page, '[data-section="spend"] .oc-gauge')?.classList.contains("oc-degraded")).toBe(true);
     expect(q(page, '[data-section="runs"] .oc-panel')?.classList.contains("oc-degraded")).toBe(true);
-    expect(text(q(page, '[data-section="runs"] .oc-cap'))).toBe("LAST KNOWN · 8:20 AM CST");
+    expect(text(q(page, '[data-section="runs"] .oc-cap'))).toBe("Last known · 8:20 AM CST");
 
     expect(runRows(page)).toHaveLength(7);
     expect(gaugeText(page)).toContain("$41.20");
     const r = row(page, 42);
     expect(text(r.children[0])).toBe("running?");
-    expect(r.children[3]?.classList.contains("oc-stale")).toBe(true);
-    expect(r.children[5]?.classList.contains("oc-stale")).toBe(true);
+    expect(q(r, '[data-part="elapsed"]')?.classList.contains("oc-stale")).toBe(true);
+    expect(q(r, '[data-part="cost"]')?.classList.contains("oc-stale")).toBe(true);
     // Elapsed stops at the last fresh data, not the clock.
-    expect(text(r.children[3])).toBe("18m");
+    expect(text(q(r, '[data-part="elapsed"]'))).toBe("18m");
     expect(text(row(page, 40).children[0])).toBe("merged");
     // Stop still works while the feed is lost.
     expect(r.querySelector(".oc-stop")).not.toBeNull();
@@ -330,7 +327,7 @@ describe("the hover card", () => {
     wireHoverCards(page);
     const wrap = row(page, 42).querySelector<HTMLElement>(".oc-tokenwrap")!;
     const card = wrap.querySelector<HTMLElement>(".oc-hover")!;
-    const token = wrap.querySelector<HTMLElement>(".oc-token")!;
+    const token = wrap.querySelector<HTMLElement>(".oc-issue")!;
     expect(token.getAttribute("aria-describedby")).toBe(card.id);
     expect(text(card)).toContain("secure-agent-workflow #42 Snapshot the run profile at dispatch");
 
@@ -389,7 +386,7 @@ describe("the pager", () => {
     expect(page.querySelectorAll('[data-section="waiting"] .oc-alarm.oc-alarm--compact')).toHaveLength(3);
     expect(text(q(page, '[data-part="waiting-count"]'))).toBe("3");
     expect(runRows(page)).toHaveLength(7);
-    expect(text(q(page, '[data-part="runs-cap"]'))).toBe("LAST 24 H · 2 RUNNING");
+    expect(text(q(page, '[data-part="runs-cap"]'))).toBe("Last 24 hours · 2 running");
     expect(q(page, ".oc-gauge-strip")).not.toBeNull();
     expect(q(page, ".oc-dial, .oc-gauge")).toBeNull();
     expect(text(q(page, '[data-section="spend"]'))).toContain("$41.20");
@@ -444,7 +441,7 @@ describe("the pager", () => {
     expect(text(q(r42, '[data-part="stopped-by"]'))).toBe("@danjamk 8:21 AM CST");
     expect(r42.querySelector("button")).toBeNull();
     expect(r42.querySelectorAll('[data-part="stop-log"] .oc-log__step')).toHaveLength(3);
-    expect(runningRows(page).map((r) => text(r.querySelector(".oc-token")))).toEqual(["secure-agent-workflow #50"]);
+    expect(runningRows(page).map((r) => text(r.querySelector(".oc-issue")))).toEqual(["secure-agent-workflow #50"]);
   });
 
   it("shows a stopping run's log under its disabled Stop", () => {
@@ -471,7 +468,7 @@ describe("the pager", () => {
     expect(q(page, ".oc-header .oc-feed")?.classList.contains("oc-feed--lost")).toBe(true);
     expect(text(q(page, '[data-part="feed-note"]'))).toMatch(/^Showing the last update from \d{1,2}:\d\d [AP]M [A-Z]{3,4}\. Stop still works\.$/);
     expect(text(q(page, '[data-part="waiting-count"]'))).toBe("3 · stale");
-    expect(text(q(page, '[data-part="runs-cap"]'))).toBe("LAST KNOWN");
+    expect(text(q(page, '[data-part="runs-cap"]'))).toBe("Last known");
     const r42 = row(page, 42);
     expect(text(q(r42, ".oc-status"))).toBe("running?");
     expect(q(r42, '[data-part="figures"]')?.classList.contains("oc-stale")).toBe(true);
@@ -633,21 +630,19 @@ for (const layout of ["desktop", "pager"] as const) {
   const render = (name: string, state: "live" | "lost" = "live") => (layout === "desktop" ? desktop(name, state) : pager(name, state));
 
   describe(`Now and Next on the ${layout}`, () => {
-    it("shows each running run with its source, title, profile, elapsed and cost so far", () => {
+    it("shows each running run with its title, issue, profile, elapsed and cost so far", () => {
       const { page } = render("combined-running");
       const rs = nowRows(page);
       expect(rs.map((r) => r.dataset.now)).toEqual(["secure-agent-workflow-42-1402", "reference-build-50-1414"]);
       expect(compact(q(page, '[data-part="now-count"]'))).toBe("2");
       const r42 = rs[0]!;
-      expect(compact(r42)).toContain("factory");
-      expect(compact(r42)).toContain("#42");
+      expect(compact(q(r42, ".oc-issue"))).toBe("secure-agent-workflow #42");
+      expect(q(r42, '[data-part="source"]')).toBeNull();
       expect(compact(r42)).toContain("Snapshot the run profile at dispatch");
       expect(compact(q(r42, '[data-part="profile"]'))).toMatch(/^standard-med · \S+/);
-      expect(compact(q(r42, '[data-part="source"]'))).toBe("factory");
       // 14:02 to 14:20:05 on the fixture's clock.
       expect(compact(q(r42, '[data-part="elapsed"]'))).toBe("18m");
       expect(compact(q(r42, '[data-part="cost"]'))).toBe("$7.18");
-      expect(compact(rs[1]!)).toContain("source-b");
       expect(compact(rs[1]!)).toContain("running");
     });
 
@@ -661,19 +656,18 @@ for (const layout of ["desktop", "pager"] as const) {
       expect(runRows(page).map((r) => r.dataset.run)).toHaveLength(4);
     });
 
-    it("lists the queue in order with the first reason in words, and how many more", () => {
+    it("lists the queue by source, in the feed's order, with the first reason in words and how many more", () => {
       const { page } = render("combined-running");
       const rs = nextRows(page);
-      expect(rs.map((r) => compact(q(r, ".oc-token")))).toEqual(["secure-agent-workflow #43", "secure-agent-workflow #44", "reference-build #51", "agent-testbed #52", "agent-testbed #53", "reference-build #54"]);
+      expect(rs.map((r) => compact(q(r, ".oc-issue")))).toEqual(["secure-agent-workflow #43", "secure-agent-workflow #44", "reference-build #51", "reference-build #54", "agent-testbed #52", "agent-testbed #53"]);
       expect(rs.map((r) => compact(q(r, '[data-part="reason"]')))).toEqual([
         "waiting for #42 · +1 more",
         "area:orchestrator held by #42 · +1 more",
         "no free run slot",
+        "waiting on the vendor sandbox",
         "daily spend cap",
         "queue paused",
-        "waiting on the vendor sandbox",
       ]);
-      expect(rs.map((r) => compact(q(r, '[data-part="source"]')))).toEqual(["factory", "factory", "source-b", "source-c", "source-c", "source-b"]);
       expect(compact(rs[0]!)).toContain("Gate dispatch on the run profile");
       // The row words its own first reason: no second, differently ordered badge.
       expect(rs.every((r) => r.querySelector(".oc-reason") === null)).toBe(true);
@@ -726,17 +720,105 @@ for (const layout of ["desktop", "pager"] as const) {
       expect(q(page, '[data-section="next"] .oc-degraded')).not.toBeNull();
     });
 
-    it("caps Next and links the rest to the queue in GitHub", () => {
-      const s = fixture("combined-running");
+    it("caps a single-source Next and links the rest to the queue in GitHub", () => {
+      const s = fixture("working");
       const first = s.factory.queue[0]!;
       s.factory.queue = Array.from({ length: NEXT_ROWS + 3 }, (_, i) => ({ ...first, issue: { ...first.issue, number: 100 + i } }));
       const { feed, now } = live(s);
       const page = layout === "desktop" ? renderDesktop(s, feed, now) : renderPager(s, feed, now);
       document.body.replaceChildren(page);
       expect(nextRows(page)).toHaveLength(NEXT_ROWS);
+      expect(rows(page, '[data-part="source-head"]')).toHaveLength(0);
       expect(compact(q(page, '[data-part="next-count"]'))).toBe(String(NEXT_ROWS + 3));
-      const more = [...page.querySelectorAll<HTMLAnchorElement>('[data-section="next"] a')].find((a) => compact(a).startsWith("3 more queued"));
+      const more = [...page.querySelectorAll<HTMLAnchorElement>('[data-section="next"] a')].find((a) => compact(a).startsWith("3 more"));
       expect(more?.getAttribute("href")).toMatch(/^https:\/\/github\.com\//);
+    });
+
+    describe("on a combined feed with two sources (#169)", () => {
+      /** `combined-running` cut to two sources: seven queued for `factory`, three for `source-b`. */
+      function twoSources() {
+        const s = fixture("combined-running");
+        const [a, b] = [s.factory.queue[0]!, s.factory.queue[2]!];
+        const issues = (base: typeof a, source: string, from: number, n: number) =>
+          Array.from({ length: n }, (_, i) => ({ ...base, source, issue: { ...base.issue, number: from + i, title: `${source} issue ${from + i}` } }));
+        s.factory.queue = [...issues(a, "factory", 100, 7), ...issues(b, "source-b", 200, 3)];
+        const { feed, now } = live(s);
+        const page = layout === "desktop" ? renderDesktop(s, feed, now) : renderPager(s, feed, now);
+        document.body.replaceChildren(page);
+        return page;
+      }
+
+      it("groups Next by source with a header row each, and no source chip on a row", () => {
+        const page = twoSources();
+        const next = q(page, '[data-section="next"]')!;
+        expect(rows(next, '[data-part="source-head"]').map(compact)).toEqual(["factory · 7", "source-b · 3"]);
+        // Each header sits above its own rows.
+        let current = "";
+        const seen: Record<string, string[]> = {};
+        for (const n of rows(next, '[data-part="source-head"], [data-queued]')) {
+          if (n.dataset.part === "source-head") current = n.dataset.source!;
+          else (seen[current] ??= []).push(compact(q(n, '[data-part="title"]')).split(" ")[0]!);
+        }
+        expect(Object.keys(seen)).toEqual(["factory", "source-b"]);
+        for (const [source, titles] of Object.entries(seen)) expect(new Set(titles)).toEqual(new Set([source]));
+        expect(next.querySelector('[data-part="source"]')).toBeNull();
+        expect(compact(q(page, '[data-part="next-count"]'))).toBe("10");
+      });
+
+      it("shows at most five rows per source, then how many more", () => {
+        const page = twoSources();
+        const next = q(page, '[data-section="next"]')!;
+        const titles = nextRows(page).map((r) => compact(q(r, '[data-part="title"]')));
+        expect(titles.filter((t) => t.startsWith("factory"))).toHaveLength(5);
+        expect(titles.filter((t) => t.startsWith("source-b"))).toHaveLength(3);
+        const more = [...next.querySelectorAll<HTMLAnchorElement>("a")].filter((a) => /^\d+ more/.test(compact(a)));
+        expect(more.map(compact)).toEqual(["2 more ↗"]);
+        expect(more[0]!.getAttribute("href")).toMatch(/^https:\/\/github\.com\//);
+      });
+    });
+
+    it(`${layout === "pager" ? "has no" : "has"} issue hover cards on Now and Next rows (desktop only, spec 0002)`, () => {
+      const { page } = render("combined-running");
+      for (const r of [...nowRows(page), ...nextRows(page)]) {
+        expect(r.querySelector(".oc-tokenwrap") !== null).toBe(layout === "desktop");
+      }
+    });
+
+    it("keeps a source named other apart from entries with no source", () => {
+      const s = fixture("combined-running");
+      const [a, b] = [s.factory.queue[0]!, s.factory.queue[2]!];
+      s.factory.queue = [
+        { ...a, source: "other" },
+        { ...b, repo: "unlisted-repo", source: undefined },
+      ];
+      const { feed, now } = live(s);
+      const page = layout === "desktop" ? renderDesktop(s, feed, now) : renderPager(s, feed, now);
+      document.body.replaceChildren(page);
+      expect(rows(page, '[data-part="source-head"]').map(compact)).toEqual(["other · 1", "No source · 1"]);
+    });
+
+    it("puts the meta line under the title, with one identifier and the reason in plain words", () => {
+      const { page } = render("combined-running");
+      for (const r of [...nowRows(page), ...nextRows(page)]) {
+        const body = q(r, '[data-part="body"]')!;
+        expect([...body.children].map((c) => (c as HTMLElement).dataset.part)).toEqual(["title", "meta"]);
+        expect(rows(r, ".oc-issue")).toHaveLength(1);
+      }
+      const meta = q(nextRows(page)[0]!, '[data-part="meta"]')!;
+      expect(compact(q(meta, ".oc-issue"))).toBe("secure-agent-workflow #43");
+      expect(compact(q(meta, '[data-part="reason"]'))).toBe("waiting for #42 · +1 more");
+      expect(meta.style.getPropertyValue("color")).toBe("var(--text-2)");
+    });
+
+    it("has no more than one bordered element in any row", () => {
+      const { page } = render("combined-running");
+      const bordered = (n: HTMLElement) =>
+        /\boc-(token|repo|tag|reason|key|stop)\b/.test(n.className) ||
+        ["border", "outline", "box-shadow"].some((p) => n.style.getPropertyValue(p) !== "");
+      for (const r of [...nowRows(page), ...nextRows(page), ...runRows(page)]) {
+        expect(r.style.getPropertyValue("border-bottom"), "rows draw no outline of their own").toBe("");
+        expect(rows(r, "*").filter(bordered).length).toBeLessThanOrEqual(1);
+      }
     });
   });
 }
@@ -765,7 +847,7 @@ describe("the runs table's titles and headers (#154)", () => {
     const { s, page } = desktop("working");
     for (const r of runRows(page)) {
       const run = s.runs.runs.find((x) => x.id === r.dataset.run)!;
-      const title = r.querySelector<HTMLElement>('[role="cell"][title]')!;
+      const title = r.querySelector<HTMLElement>('[data-part="title"]')!;
       expect(run.issue.title).not.toBe("");
       expect(text(title)).toContain(run.issue.title);
       expect(title.getAttribute("title")).toBe(run.issue.title);
@@ -782,23 +864,18 @@ describe("the runs table's titles and headers (#154)", () => {
     for (const run of runsView(s.runs).slice(0, RUN_ROWS)) expect(text(page)).toContain(run.issue.title);
   });
 
-  for (const width of [1280, 720]) {
-    it(`gives every header its own box at ${width}px`, () => {
-      // The runs column is the page less the margins, Waiting (400), Spend (320) and two gaps; under 760px the page is a pager.
-      const column = width >= 760 ? width - 56 - 400 - 320 - 40 : width - 32;
-      const { s, page } = desktop("working");
-      const headers = [...page.querySelectorAll<HTMLElement>('[data-section="runs"] [role="columnheader"]')];
-      const label = (h: HTMLElement) => text(h.querySelector(".oc-hint") ?? h);
-      expect(headers.map(label).slice(0, 7)).toEqual(["STATE", "ISSUE", "TITLE", "ELAPSED", "PROFILE · MODEL", "API COST", "LINKS"]);
-      const issueCh = Math.max(...runsView(s.runs).slice(0, RUN_ROWS).map((r) => `${r.repo}#${r.issue.number}`.length));
-      const boxes = runsLayout(issueCh, column).boxes;
-      expect(boxes).toHaveLength(headers.length);
-      for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.left).toBeGreaterThan(boxes[i - 1]!.right - 0.001);
-      const title = boxes[2]!;
-      expect(title.right - title.left).toBeGreaterThanOrEqual(TITLE_MIN);
-      for (const h of headers) expect(h.style.getPropertyValue("overflow")).toBe("hidden");
-    });
-  }
+  it("names every column in sentence case and never squeezes the title below its minimum", () => {
+    const { page } = desktop("working");
+    const headers = [...page.querySelectorAll<HTMLElement>('[data-section="runs"] [role="columnheader"]')];
+    const label = (h: HTMLElement) => text(h.querySelector(".oc-hint") ?? h);
+    expect(headers.map(label).slice(0, 4)).toEqual(["State", "Run", "API cost", "Links"]);
+    for (const h of headers) {
+      expect(h.style.getPropertyValue("overflow")).toBe("hidden");
+      expect(h.style.getPropertyValue("text-transform")).toBe("none");
+    }
+    const grid = row(page, 42).style.getPropertyValue("grid-template-columns");
+    expect(grid).toContain(`minmax(${TITLE_MIN}px, 1fr)`);
+  });
 });
 
 describe("the version footer (#168)", () => {

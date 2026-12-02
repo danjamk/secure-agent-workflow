@@ -34,7 +34,7 @@ describe("the API-equivalent label", () => {
     const page = render("working", "2026-11-24T14:20:05Z");
     const hints = [...page.querySelectorAll<HTMLElement>('[data-part="api-equivalent"]')];
     // The runs table's cost column, the gauge and cost by run.
-    expect(hints.map((h) => text(h.querySelector(".oc-hint")))).toEqual(["API COST", "API-EQUIVALENT / TODAY", "API-EQUIVALENT BY RUN TODAY"]);
+    expect(hints.map((h) => text(h.querySelector(".oc-hint")))).toEqual(["API cost", "API-EQUIVALENT / TODAY", "API-EQUIVALENT BY RUN TODAY"]);
     for (const h of hints) {
       const cap = h.querySelector<HTMLElement>(".oc-hint")!;
       const card = h.querySelector<HTMLElement>('[role="tooltip"]')!;

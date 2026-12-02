@@ -21,6 +21,10 @@ body { margin: 0; background: var(--chassis-bottom); color: var(--text-1); font-
 .oc-key--chip { height: 28px; padding: 0 12px; font: 500 12px/1 var(--font-mono); }
 .oc-key:focus-visible, .oc-stop:focus-visible { outline: 2px solid var(--approval); outline-offset: 3px; }
 .oc-runtitle:focus-visible { outline: 2px solid var(--approval); outline-offset: 1px; }
+/* A row's one identifier: plain text, underlined on hover and focus only (#169) */
+.oc-issue { color: var(--text-1); font-weight: 500; text-decoration: none; }
+.oc-issue:hover, .oc-issue:focus-visible { text-decoration: underline; text-underline-offset: 2px; }
+.oc-issue:focus-visible { outline: 2px solid var(--approval); outline-offset: 2px; border-radius: var(--radius-xs); }
 .oc-key[disabled] { opacity: .45; cursor: default; }
 
 /* Stop: the andon cord */

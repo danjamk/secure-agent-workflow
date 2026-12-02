@@ -34,7 +34,7 @@ Operator Console is the visual system for supervising a software factory: AI cod
 - Key labels are sentence case and verbs: "Hold to stop", "Acknowledge", "Approve in GitHub ↗".
 - Engraved labels on lamps, dials and wells are capitals in `label`: "SPEND / TODAY", "TOKEN_BURN / RUN #42".
 - Quote the agent's own question on blocked alarms. Keep the operator's voice out of it.
-- Identifiers are mono and literal: `#42`, `area:orchestrator`, `run:standard-medium`, `agent/42-date-picker`.
+- Identifiers are mono and literal: `#42`, `area:orchestrator`, `run:standard-medium`, `agent/42-date-picker`. On queue and run rows the one identifier, `repo #42`, is plain text in the text face, underlined on hover and focus only (#169).
 - Empty states are calm and specific: "Line running normally."
 - Never show a secret. Credentials appear by name and status; logs show `[redacted]`.
 - No emoji.
