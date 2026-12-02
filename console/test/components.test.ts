@@ -17,6 +17,7 @@ import {
   logStep,
   logView,
   parseTierLine,
+  plainReason,
   primaryReason,
   queuedHover,
   QUEUE_URL,
@@ -362,7 +363,7 @@ describe("AlarmCard", () => {
     expect(node.querySelector(".oc-key--chip")).toBeNull();
   });
 
-  it("replies on the PR, then the issue, when there's no handoff comment link", () => {
+  it("replies on the issue when there's no handoff comment link", () => {
     const c = cardOf("working", "blocked");
     if (c.kind !== "blocked") throw new Error();
     c.item.replyUrl = null;
@@ -669,5 +670,24 @@ describe("Stop", () => {
     expect(stopAnnouncement(42, { kind: "holding", progress: 0.5 })).toBeNull();
     expect(stopAnnouncement(42, { kind: "stopping" })).toBe("Stopping run 42");
     expect(stopAnnouncement(42, { kind: "stopped" })).toBe("Run 42 stopped");
+  });
+});
+
+describe("plainReason", () => {
+  it("keeps questions whole, colons included", () => {
+    expect(plainReason("Which port should I use: 8080 or 9090?")).toBe("Which port should I use: 8080 or 9090?");
+    expect(plainReason("Note: the deploy failed. Retry or roll back?")).toBe("Note: the deploy failed. Retry or roll back?");
+  });
+  it("keeps globs, identifiers and dotted paths", () => {
+    expect(plainReason("changes gate/**")).toBe("Changes gate/**");
+    expect(plainReason("touches .github/workflows/*")).toBe("Touches .github/workflows/*");
+    expect(plainReason("renames `user_id` in ~/.config")).toBe("Renames user_id in ~/.config");
+    expect(plainReason(".github/x is changed")).toBe(".github/x is changed");
+  });
+  it("strips Markdown pairs and leading punctuation", () => {
+    expect(plainReason(": **Bold** [link](http://x)")).toBe("Bold link");
+  });
+  it("cuts a reason's file list at the colon", () => {
+    expect(plainReason("Touches always-review paths: `a/b`, `c/d`", true)).toBe("Touches always-review paths");
   });
 });

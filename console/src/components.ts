@@ -346,17 +346,23 @@ export function parseTierLine(line: string | null): { tier: number | null; reaso
 
 /**
  * One plain sentence from a reason or question: no Markdown, no leading
- * punctuation, and no detail after a colon (file lists live behind the Files
+ * punctuation, and with cutAtColon, no detail after a colon (file lists live behind the Files
  * link). Null when nothing is left.
  */
-export function plainReason(text: string | null | undefined): string | null {
+export function plainReason(text: string | null | undefined, cutAtColon = false): string | null {
   if (!text) return null;
   let t = text
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/[`*_~]/g, "")
-    .replace(/^[\s:;,.\-–—>#]+/, "");
-  const colon = t.search(/:(\s|$)/);
-  if (colon > 0 && !/\?/.test(t.slice(0, colon))) t = t.slice(0, colon);
+    // Markdown pairs only: `code`, **bold**, __bold__. Lone * _ ~ stay (globs, identifiers, paths).
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/(^|\s)__([^_]+)__(?=\s|$)/g, "$1$2")
+    .replace(/`/g, "")
+    .replace(/^[\s:;,\-–—>#]+/, "");
+  if (cutAtColon) {
+    const colon = t.search(/:(\s|$)/);
+    if (colon > 0) t = t.slice(0, colon);
+  }
   t = t.replace(/\s+/g, " ").trim().replace(/[\s:;,]+$/, "");
   return t ? t[0]!.toUpperCase() + t.slice(1) : null;
 }
@@ -400,7 +406,7 @@ export function alarmCard(c: WaitingCard, options: AlarmOptions): HTMLElement {
         title: [plainReason(item.question) ?? item.issue.title],
         meta: [el("b", {}, issueRef(item.repo, item.issue.number)), ` ${dot([item.issue.title, item.issue.area])}`],
         actions: [
-          linkOut("Reply in GitHub", item.replyUrl ?? item.pr?.url ?? item.issue.url),
+          linkOut("Reply in GitHub", item.replyUrl ?? item.issue.url),
           el("span", { class: "oc-alarm__hint" }, "Reply on the issue to answer"),
         ],
       });
@@ -412,7 +418,7 @@ export function alarmCard(c: WaitingCard, options: AlarmOptions): HTMLElement {
       return card("approval", density, {
         head: [tag(tier === null ? "TIER" : `TIER ${tier}`, "tier"), kindLabel("approval in GitHub"), ageLabel(c.since, now)],
         title: [`${issueRef(item.repo, item.issue.number)} ${item.issue.title}`],
-        meta: plainReason(reason) ? [plainReason(reason)] : [],
+        meta: plainReason(reason, true) ? [plainReason(reason, true)!] : [],
         actions: [
           linkOut("Approve in GitHub", pr?.url),
           density === "full" && pr ? textLink("Files", `${pr.url}/files`) : null,
