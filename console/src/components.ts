@@ -391,7 +391,7 @@ function yourMove(item: WaitingItem): HTMLElement | null {
     { class: "oc-alarm__move", attrs: { "data-part": "your-move" } },
     el("b", {}, "Your move: "),
     a.text,
-    a.then ? ` Then ${a.then.charAt(0).toLowerCase()}${a.then.slice(1)}` : "",
+    a.then ? ` Then ${/^[A-Z][a-z]/.test(a.then) ? a.then.charAt(0).toLowerCase() + a.then.slice(1) : a.then}` : "",
   );
   style(line, { "margin-top": "6px" });
   return line;
@@ -399,7 +399,7 @@ function yourMove(item: WaitingItem): HTMLElement | null {
 
 /** The card's primary button: the feed's verb when it gave one, else the fixed label. */
 function primary(item: WaitingItem, fallback: string, href: string | null | undefined): HTMLAnchorElement | null {
-  return linkOut(item.action?.verb ?? fallback, href);
+  return linkOut(item.action?.verb?.trim() || fallback, href);
 }
 
 function positionBadge(n: number): HTMLElement {
@@ -520,7 +520,7 @@ export function alarmCard(c: WaitingCard, options: AlarmOptions): HTMLElement {
           ]),
         ],
         actions: item.action
-          ? [primary(item, "", item.pr?.url ?? item.failedCheck?.url), item.pr && item.failedCheck ? textLink("Check run", item.failedCheck.url) : null]
+          ? [primary(item, "Check run", item.failedCheck?.url), item.pr && item.failedCheck ? textLink("PR", item.pr.url) : null]
           : [linkOut("Check run", item.failedCheck?.url), linkOut("PR", item.pr?.url)],
       });
     }

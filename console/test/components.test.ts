@@ -102,6 +102,14 @@ describe("run data renders as text", () => {
     expect(nodes[4]!.querySelector(".oc-alarm__actions a")?.textContent).toBe("Reply on the issue");
   });
 
+  it("keeps the failed card's main button on the failed check", () => {
+    const failed = cards("waiting-ranked").map((c) => mount(alarmCard(c, { now: NOW }))).find((n) => n.textContent?.includes("Open the failed check"))!;
+    const links = [...failed.querySelectorAll(".oc-alarm__actions a")] as HTMLAnchorElement[];
+    expect(links[0]!.textContent).toBe("Open the failed check");
+    expect(links[0]!.href).toMatch(/check|runs|actions/i);
+    expect(links[1]?.textContent).toMatch(/^PR/);
+  });
+
   it("renders a card as today without action and priority", () => {
     const node = mount(alarmCard(cardOf("working", "approval"), { now: NOW }));
     expect(node.querySelector("[data-part=position]")).toBeNull();
