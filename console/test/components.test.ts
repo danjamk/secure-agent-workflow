@@ -93,6 +93,40 @@ describe("run data renders as text", () => {
     expectNoInjectedMarkup(wrap);
   });
 
+  it("shows the position, Your move line and the feed's verb on ranked cards", () => {
+    const nodes = cards("waiting-ranked").map((c) => mount(alarmCard(c, { now: NOW })));
+    expect(nodes.map((n) => text(n.querySelector("[data-part=position]")))).toEqual(["1", "2", "3", "4", "5"]);
+    expect(text(nodes[1]!.querySelector("[data-part=your-move]"))).toBe("Your move: Review the PR and merge it.");
+    expect(text(nodes[3]!.querySelector("[data-part=your-move]"))).toBe("Your move: Answer the question on the issue. Then the run resumes.");
+    expect(nodes[1]!.querySelector(".oc-alarm__actions a")?.textContent).toBe("Review and merge in GitHub");
+    expect(nodes[4]!.querySelector(".oc-alarm__actions a")?.textContent).toBe("Reply on the issue");
+  });
+
+  it("keeps the failed card's main button on the failed check", () => {
+    const failed = cards("waiting-ranked").map((c) => mount(alarmCard(c, { now: NOW }))).find((n) => n.textContent?.includes("Open the failed check"))!;
+    const links = [...failed.querySelectorAll(".oc-alarm__actions a")] as HTMLAnchorElement[];
+    expect(links[0]!.textContent).toBe("Open the failed check");
+    expect(links[0]!.href).toMatch(/check|runs|actions/i);
+    expect(links[1]?.textContent).toMatch(/^PR/);
+  });
+
+  it("falls back to the PR on a failed card with an action and no failed check", () => {
+    const failed = cards("waiting-ranked").find((c) => c.kind === "failed");
+    if (!failed || failed.kind !== "failed") throw new Error("no failed card");
+    failed.item.failedCheck = null;
+    const node = mount(alarmCard(failed, { now: NOW }));
+    const links = [...node.querySelectorAll(".oc-alarm__actions a")] as HTMLAnchorElement[];
+    expect(links).toHaveLength(1);
+    expect(links[0]!.getAttribute("href")).toBe(failed.item.pr?.url);
+  });
+
+  it("renders a card as today without action and priority", () => {
+    const node = mount(alarmCard(cardOf("working", "approval"), { now: NOW }));
+    expect(node.querySelector("[data-part=position]")).toBeNull();
+    expect(node.querySelector("[data-part=your-move]")).toBeNull();
+    expect(node.querySelector(".oc-alarm__actions a")?.textContent).toBe("Approve in GitHub");
+  });
+
   it("renders a <script> title and question as text in an alarm card", () => {
     const c = cardOf("working", "blocked");
     if (c.kind !== "blocked") throw new Error();

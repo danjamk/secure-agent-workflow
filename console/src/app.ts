@@ -326,7 +326,7 @@ function waitingSection(s: Snapshot, feed: FeedState, now: number, layout: Layou
     "Waiting on you",
     count,
     layout === "desktop" && view.count > 1 && !lost
-      ? css(el("span", { class: "oc-cap" }, "OLDEST FIRST IN EACH KIND"), { "margin-left": "auto" })
+      ? css(el("span", { class: "oc-cap" }, view.cards.some((c) => "position" in c && c.position !== undefined) ? "IN PRIORITY ORDER" : "OLDEST FIRST IN EACH KIND"), { "margin-left": "auto" })
       : null,
   );
 

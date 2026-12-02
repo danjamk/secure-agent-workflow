@@ -42,6 +42,10 @@ export type WaitingItem = {
   profile: string | null; // failed
   runs: number | null; // failed
   costUsd: number | null; // failed
+  /** What the operator does next (diligence-kit 216). Absent on an older feed. */
+  action?: { verb: string; text: string; then?: string };
+  /** Position in the operator's order, lowest first. Absent on an older feed. */
+  priority?: number;
 };
 
 /** GET api/waiting */
@@ -287,6 +291,8 @@ const waitingItem = record<WaitingItem>({
   profile: nullable(str),
   runs: nullable(int),
   costUsd: nullable(num),
+  action: tolerant(record<NonNullable<WaitingItem["action"]>>({ verb: str, text: str, then: tolerant(str) })),
+  priority: tolerant(int),
 });
 
 export const checkWaiting = record<Waiting>({
