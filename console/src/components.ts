@@ -675,8 +675,8 @@ export type StopState =
 const RING = 44;
 
 /**
- * Stop's markup and ARIA state for one moment of the hold. Visual only: W1-7
- * wires the hold and the stop route, and renders again on each change.
+ * Stop's markup and ARIA state for one moment of the hold. Visual only: stop.ts
+ * wires the hold and the stop route, and draws again on each change.
  */
 export function stopControl(issue: number, state: StopState, options: { large?: boolean } = {}): HTMLButtonElement {
   const progress = state.kind === "idle" ? 0 : state.kind === "holding" ? Math.min(1, Math.max(0, state.progress)) : 1;

@@ -27,15 +27,16 @@ import {
   queuedHover,
   runHover,
   statusGlyph,
-  stopControl,
   stopSequence,
   textLink,
   usd,
   type BulletZone,
+  type LogStepData,
   type WaitReason,
 } from "./components.js";
 import { append, el, svg, type Child } from "./dom.js";
 import { limitUsd, spendGauge, spendStrip } from "./gauge.js";
+import { createStopController, feedStops, type StopView } from "./stop.js";
 import {
   costView,
   dayStart,
@@ -345,8 +346,31 @@ function waitReasons(s: Snapshot, run: Run): WaitReason[] {
   return q ? q.reasons : [];
 }
 
+/**
+ * What sits under a run while it stops or after it did: the stop log, and one
+ * line for what the log can't say: the error from a failed request, or that
+ * the stop was sent while the feed is lost.
+ */
+function stopDetail(run: Run, lost: boolean, stops: StopView): { steps: LogStepData[]; note: string | null } {
+  const showLog = run.stopSteps.length > 0 && (run.state === "running" || run.state === "stopped");
+  const steps = showLog ? stopSequence(run, { feedLost: lost }) : [];
+  const error = run.state === "running" ? stops.error(run) : null;
+  // A pending log step already says it confirms when the feed returns.
+  const waits = lost && stops.pending(run) && !steps.some((step) => step.result === "pending");
+  return { steps, note: error ?? (waits ? "Stop sent. It confirms when the feed returns." : null) };
+}
+
+/** A line of text for a run's stop: an error in the failed colour. */
+function stopNote(text: string, error: boolean): HTMLElement {
+  return css(el("span", { attrs: { "data-part": "stop-note-text" } }, text), {
+    ...MONO,
+    color: error ? "var(--failed)" : "var(--text-2)",
+    "overflow-wrap": "anywhere",
+  });
+}
+
 /** One desktop run row, plus its stop log when a stop is under way or done. */
-function runRow(s: Snapshot, run: Run, feed: FeedState, now: number, issueCh: number): HTMLElement[] {
+function runRow(s: Snapshot, run: Run, feed: FeedState, now: number, issueCh: number, stops: StopView): HTMLElement[] {
   const lost = feed.state === "lost";
   const running = run.state === "running";
   // While lost, a running run's elapsed time is only known up to the last fresh data.
@@ -402,10 +426,9 @@ function runRow(s: Snapshot, run: Run, feed: FeedState, now: number, issueCh: nu
   ];
   for (const a of linkList) if (a) append(links, css(a, MONO));
 
-  const stopping = running && run.stopSteps.length > 0;
   let stop: Child = cell();
   if (running && s.factory.stopAvailable) {
-    const button = stopControl(run.issue.number, stopping ? { kind: "stopping" } : { kind: "idle" });
+    const button = stops.control(run);
     css(button, { height: "32px", padding: "0 12px 0 9px", "font-size": "13px" });
     stop = css(cell(button), { "justify-self": "end" });
   }
@@ -423,11 +446,22 @@ function runRow(s: Snapshot, run: Run, feed: FeedState, now: number, issueCh: nu
   row.setAttribute("data-state", run.state);
 
   const out = [row];
-  if (run.stopSteps.length > 0 && (stopping || run.state === "stopped")) {
-    const log = logView(stopSequence(run, { feedLost: lost }));
-    css(log, { "font-size": "11.5px", margin: "8px 14px 8px auto", width: "340px" });
-    const logCell = css(el("div", { attrs: { role: "cell" } }, log), { display: "flex", flex: "1" });
-    out.push(css(el("div", { attrs: { role: "row", "data-part": "stop-log" } }, logCell), { display: "flex", "border-bottom": "1px solid var(--seam)" }));
+  const { steps, note } = stopDetail(run, lost, stops);
+  if (steps.length > 0 || note !== null) {
+    const log = steps.length > 0 ? logView(steps) : null;
+    if (log) css(log, { "font-size": "11.5px", margin: "8px 14px 8px auto", width: "340px" });
+    const noteCell =
+      note === null
+        ? null
+        : css(el("div", { attrs: { role: "cell" } }, stopNote(note, stops.error(run) !== null)), { flex: "1", padding: "8px 14px", "min-width": "0" });
+    const logCell = log ? css(el("div", { attrs: { role: "cell" } }, log), { display: "flex", flex: noteCell ? "none" : "1" }) : null;
+    out.push(
+      css(el("div", { attrs: { role: "row", "data-part": log ? "stop-log" : "stop-note" } }, noteCell, logCell), {
+        display: "flex",
+        "align-items": "center",
+        "border-bottom": "1px solid var(--seam)",
+      }),
+    );
   }
   return out;
 }
@@ -440,7 +474,7 @@ function runsSummary(runs: Run[]): string {
 }
 
 /** The runs table: newest first, the first `RUN_ROWS`, then "N more today". */
-export function runsSection(s: Snapshot, feed: FeedState, now: number): HTMLElement {
+export function runsSection(s: Snapshot, feed: FeedState, now: number, stops: StopView = feedStops): HTMLElement {
   const lost = feed.state === "lost";
   const runs = runsView(s.runs);
   const cap = lost && feed.lastFreshAt !== null ? `LAST KNOWN · ${utcClock(feed.lastFreshAt)}` : "LAST 24 H · NEWEST FIRST";
@@ -465,7 +499,7 @@ export function runsSection(s: Snapshot, feed: FeedState, now: number): HTMLElem
   const hidden = runs.slice(RUN_ROWS);
   const issueCh = Math.max(0, ...shown.map((r) => issueRef(r.repo, r.issue.number).length));
   append(panel, gridRow(caps, issueCh, { padding: "8px 14px" }));
-  for (const run of shown) append(panel, ...runRow(s, run, feed, now, issueCh));
+  for (const run of shown) append(panel, ...runRow(s, run, feed, now, issueCh, stops));
   if (shown.length === 0) {
     append(panel, css(el("div", { class: "oc-alarm__meta" }, "No runs in the last 24 hours."), { padding: "14px" }));
   }
@@ -701,7 +735,7 @@ function waitingForFeed(feed: FeedState): HTMLElement {
 }
 
 /** The control room: header, banner row, then Waiting on you (400px), the runs column (fluid: Now, Next, Runs) and Spend today (320px). */
-export function renderDesktop(s: Snapshot | null, feed: FeedState, now: number): HTMLElement {
+export function renderDesktop(s: Snapshot | null, feed: FeedState, now: number, stops: StopView = feedStops): HTMLElement {
   const root = page(header(s, feed, "desktop"), bannerRow(s, feed, "desktop"));
   root.setAttribute("data-layout", "desktop");
   if (s === null) {
@@ -710,7 +744,7 @@ export function renderDesktop(s: Snapshot | null, feed: FeedState, now: number):
   }
   // Now and Next sit at the top of the runs column, above the runs table.
   const runsColumn = css(
-    el("div", { attrs: { "data-part": "runs-column" } }, nowSection(s, feed, now, "desktop"), nextSection(s, feed, "desktop"), runsSection(s, feed, now)),
+    el("div", { attrs: { "data-part": "runs-column" } }, nowSection(s, feed, now, "desktop"), nextSection(s, feed, "desktop"), runsSection(s, feed, now, stops)),
     { display: "flex", "flex-direction": "column", gap: "20px", "min-width": "0" },
   );
   const columns = css(
@@ -836,12 +870,20 @@ export function pagerProfileLine(run: Run): string {
 }
 
 /** The stop log under a run that is stopping or stopped. */
-function pagerStopLog(run: Run, lost: boolean): HTMLElement | null {
-  const stopping = run.state === "running" && run.stopSteps.length > 0;
-  if (run.stopSteps.length === 0 || !(stopping || run.state === "stopped")) return null;
-  const log = logView(stopSequence(run, { feedLost: lost }));
-  log.setAttribute("data-part", "stop-log");
-  return css(log, { "font-size": "11.5px" });
+function pagerStopLog(run: Run, lost: boolean, stops: StopView): HTMLElement[] {
+  const { steps, note } = stopDetail(run, lost, stops);
+  const out: HTMLElement[] = [];
+  if (note !== null) {
+    const line = stopNote(note, stops.error(run) !== null);
+    line.setAttribute("data-part", "stop-note");
+    out.push(line);
+  }
+  if (steps.length > 0) {
+    const log = logView(steps);
+    log.setAttribute("data-part", "stop-log");
+    out.push(css(log, { "font-size": "11.5px" }));
+  }
+  return out;
 }
 
 /**
@@ -849,7 +891,7 @@ function pagerStopLog(run: Run, lost: boolean): HTMLElement | null {
  * model and budget use; PR and Log links and Hold to stop (44px), then the stop
  * log while it stops.
  */
-function pagerRunningRow(s: Snapshot, run: Run, feed: FeedState, now: number): HTMLElement {
+function pagerRunningRow(s: Snapshot, run: Run, feed: FeedState, now: number, stops: StopView): HTMLElement {
   const lost = feed.state === "lost";
   const asOf = lost && feed.lastFreshAt !== null ? feed.lastFreshAt : now;
   const glyph = statusGlyph(run.state, lost ? "running?" : run.state);
@@ -871,12 +913,11 @@ function pagerRunningRow(s: Snapshot, run: Run, feed: FeedState, now: number): H
   const links = [run.prUrl ? textLink("PR", run.prUrl) : textLink("Issue", run.issue.url), textLink("Log", run.logUrl, { log: true })];
   for (const a of links) if (a) append(actions, css(a, MONO));
   if (s.factory.stopAvailable) {
-    const stopping = run.stopSteps.length > 0;
-    const button = stopControl(run.issue.number, stopping ? { kind: "stopping" } : { kind: "idle" });
+    const button = stops.control(run);
     append(actions, css(button, { "margin-left": "auto", height: "44px", "min-height": "44px", "border-radius": "22px" }));
   }
 
-  const row = css(el("div", { attrs: { "data-run": run.id, "data-state": run.state } }, top, title, meta, actions, pagerStopLog(run, lost)), {
+  const row = css(el("div", { attrs: { "data-run": run.id, "data-state": run.state } }, top, title, meta, actions, ...pagerStopLog(run, lost, stops)), {
     padding: "12px",
     display: "flex",
     "flex-direction": "column",
@@ -887,7 +928,7 @@ function pagerRunningRow(s: Snapshot, run: Run, feed: FeedState, now: number): H
 }
 
 /** Any other run, on one line: state, issue, title, cost (or who stopped it and when). */
-function pagerRow(run: Run, lost: boolean): HTMLElement {
+function pagerRow(run: Run, lost: boolean, stops: StopView): HTMLElement {
   const title = css(el("span", { attrs: { title: run.issue.title } }, run.issue.title), {
     "font-size": "13px",
     color: "var(--text-2)",
@@ -909,7 +950,7 @@ function pagerRow(run: Run, lost: boolean): HTMLElement {
     gap: "8px",
     "min-height": "20px",
   });
-  return css(el("div", { attrs: { "data-run": run.id, "data-state": run.state } }, line, pagerStopLog(run, lost)), {
+  return css(el("div", { attrs: { "data-run": run.id, "data-state": run.state } }, line, ...pagerStopLog(run, lost, stops)), {
     padding: "12px",
     display: "flex",
     "flex-direction": "column",
@@ -927,7 +968,7 @@ function moreRuns(s: Snapshot, hidden: Run[]): HTMLElement | null {
   return more ? css(more, { ...MONO, "align-self": "flex-start" }) : null;
 }
 
-function pagerRuns(s: Snapshot, feed: FeedState, now: number): HTMLElement {
+function pagerRuns(s: Snapshot, feed: FeedState, now: number, stops: StopView): HTMLElement {
   const lost = feed.state === "lost";
   const runs = runsView(s.runs);
   const running = runs.filter((r) => r.state === "running").length;
@@ -936,7 +977,7 @@ function pagerRuns(s: Snapshot, feed: FeedState, now: number): HTMLElement {
 
   const shown = runs.slice(0, RUN_ROWS);
   const panel = css(el("div", { class: "oc-panel" }), { display: "flex", "flex-direction": "column" });
-  for (const run of shown) append(panel, run.state === "running" ? pagerRunningRow(s, run, feed, now) : pagerRow(run, lost));
+  for (const run of shown) append(panel, run.state === "running" ? pagerRunningRow(s, run, feed, now, stops) : pagerRow(run, lost, stops));
   if (shown.length === 0) {
     append(panel, css(el("div", { class: "oc-alarm__meta" }, "No runs in the last 24 hours."), { padding: "12px" }));
   }
@@ -948,7 +989,7 @@ function pagerRuns(s: Snapshot, feed: FeedState, now: number): HTMLElement {
  * scrolling column with the header, then Waiting on you, Runs and the spend
  * strip stacked. Its own layout, from the same view model as the control room.
  */
-export function renderPager(s: Snapshot | null, feed: FeedState, now: number): HTMLElement {
+export function renderPager(s: Snapshot | null, feed: FeedState, now: number, stops: StopView = feedStops): HTMLElement {
   const root = page(header(s, feed, "pager"), pagerNotice(s, feed));
   root.setAttribute("data-layout", "pager");
   css(root, { width: "100%", "max-width": "100%", "overflow-x": "hidden" });
@@ -963,7 +1004,7 @@ export function renderPager(s: Snapshot | null, feed: FeedState, now: number): H
     nowSection(s, feed, now, "pager"),
     pagerWaiting(s, feed, now),
     nextSection(s, feed, "pager"),
-    pagerRuns(s, feed, now),
+    pagerRuns(s, feed, now, stops),
     pagerSection("oc-spend-h-pager", "spend", "4px 16px 24px", pagerHead("oc-spend-h-pager", "Spend today"), strip),
   );
   return root;
@@ -1055,6 +1096,21 @@ export function startApp(options: AppOptions): App {
 
   const layout = (): Layout => (media.matches ? "pager" : "desktop");
 
+  const stops = createStopController({
+    root,
+    fetch: fetchFn,
+    find: (repo, issue) => snapshot?.runs.runs.find((r) => r.repo === repo && r.issue.number === issue),
+    available: () => snapshot?.factory.stopAvailable === true,
+    adopt(runs) {
+      if (snapshot === null) return;
+      snapshot = { ...snapshot, runs };
+      lastBody = JSON.stringify([snapshot.waiting, runs, snapshot.factory]);
+      dataVersion++;
+      render();
+    },
+    changed: () => render(true),
+  });
+
   const feed = (): FeedState =>
     feedState({
       now: now(),
@@ -1079,10 +1135,12 @@ export function startApp(options: AppOptions): App {
       }
       return;
     }
+    // A hold under way keeps its buttons: the page draws again when it ends.
+    if (stops.holding()) return;
     const focusables = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)];
     const focused = focusables.indexOf(document.activeElement as HTMLElement);
 
-    const view = layout() === "pager" ? renderPager(snapshot, f, t) : renderDesktop(snapshot, f, t);
+    const view = layout() === "pager" ? renderPager(snapshot, f, t, stops.view) : renderDesktop(snapshot, f, t, stops.view);
     if (layout() === "desktop") wireHoverCards(view);
     root.replaceChildren(view);
     renderedKey = key;
@@ -1101,6 +1159,7 @@ export function startApp(options: AppOptions): App {
         dataVersion++;
         snapshot = { waiting, runs, factory };
       }
+      stops.reconcile();
     } catch {
       // Keep the last good snapshot. The feed state turns lost after 30 s.
     }
@@ -1128,6 +1187,7 @@ export function startApp(options: AppOptions): App {
     tick: () => render(),
     stop() {
       stopped = true;
+      stops.destroy();
       clearInterval(ticker);
       if (refreshTimer !== undefined) clearTimeout(refreshTimer);
     },
