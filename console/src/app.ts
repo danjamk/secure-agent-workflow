@@ -19,6 +19,7 @@ import {
   alarmCard,
   bulletBar,
   feedStatus,
+  issueRef,
   issueToken,
   issueTokenWithHover,
   logView,
@@ -463,8 +464,8 @@ function spendSection(s: Snapshot, feed: FeedState, now: number): HTMLElement {
   const max = costs.top[0]?.costUsd ?? 0;
   for (const { run, costUsd } of costs.top) {
     const zone = COST_ZONE[run.state];
-    const bar = bulletBar(`#${run.issue.number}`, usd(costUsd), { value: max > 0 ? costUsd / max : 0, ...(zone ? { zone } : {}) });
-    css(bar, { "grid-template-columns": "52px 1fr 52px" });
+    const bar = bulletBar(issueRef(run.repo, run.issue.number), usd(costUsd), { value: max > 0 ? costUsd / max : 0, ...(zone ? { zone } : {}) });
+    css(bar, { "grid-template-columns": "minmax(52px, auto) 1fr 52px" });
     append(byRun, bar);
   }
   if (costs.runs.length === 0) append(byRun, el("span", { class: "oc-alarm__meta" }, "No runs today."));
@@ -503,7 +504,7 @@ function nowRow(s: Snapshot, run: Run, feed: FeedState, now: number, layout: Lay
   const pagerLayout = layout === "pager";
   const glyph = statusGlyph(run.state, lost ? "running?" : run.state);
   const token = pagerLayout
-    ? issueToken(run.issue, run.state)
+    ? issueToken(run.issue, run.state, run.repo)
     : css(issueTokenWithHover(runHover(run, asOf, waitReasons(s, run))), { "justify-self": "start" });
   const title = css(el("span", { attrs: { title: run.issue.title, "data-part": "title" } }, run.issue.title), {
     "font-size": pagerLayout ? "14px" : "13px",
@@ -576,7 +577,7 @@ function nextRow(entry: ReturnType<typeof nextView>[number], layout: Layout): HT
   const pagerLayout = layout === "pager";
   const { item } = entry;
   const token = pagerLayout
-    ? issueToken(item.issue, "queued")
+    ? issueToken(item.issue, "queued", item.repo)
     : css(issueTokenWithHover(queuedHover(item), { badge: false }), { "justify-self": "start" });
   const title = css(el("span", { attrs: { title: item.issue.title, "data-part": "title" } }, item.issue.title), {
     "font-size": pagerLayout ? "14px" : "13px",
@@ -817,7 +818,7 @@ function pagerRunningRow(s: Snapshot, run: Run, feed: FeedState, now: number): H
     }),
     lost,
   );
-  const top = css(el("div", {}, glyph, issueToken(run.issue, run.state), figures), { display: "flex", "align-items": "center", gap: "8px" });
+  const top = css(el("div", {}, glyph, issueToken(run.issue, run.state, run.repo), figures), { display: "flex", "align-items": "center", gap: "8px" });
   const title = css(el("span", {}, run.issue.title), { "font-size": "14px", ...WRAP });
   const meta = css(el("span", { class: "oc-alarm__meta", attrs: { "data-part": "profile" } }, pagerProfileLine(run)), WRAP);
 
@@ -857,7 +858,7 @@ function pagerRow(run: Run, lost: boolean): HTMLElement {
     : mono(run.costUsd === null ? "·" : usd(run.costUsd));
   right.setAttribute("data-part", stoppedBy ? "stopped-by" : "cost");
   css(right, { "white-space": "nowrap" });
-  const line = css(el("div", {}, statusGlyph(run.state), issueToken(run.issue, run.state), title, right), {
+  const line = css(el("div", {}, statusGlyph(run.state), issueToken(run.issue, run.state, run.repo), title, right), {
     display: "flex",
     "align-items": "center",
     gap: "8px",

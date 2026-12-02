@@ -171,13 +171,23 @@ export function reasonBadge(reason: WaitReason): HTMLElement {
   return el("span", { class: cls, attrs: { title: reason.detail } }, text);
 }
 
-/** The issue number, treated by state. A link to the issue in Phase 1. */
-export function issueToken(issue: { number: number; url: string }, state: RunState): HTMLElement {
+/** The repo name without its owner: "acme-brain" for "owner/acme-brain". */
+export function repoLabel(repo: string): string {
+  return repo.slice(repo.lastIndexOf("/") + 1);
+}
+
+/** "acme-brain #9": issue numbers from different repos look alike, so the repo goes first. */
+export function issueRef(repo: string, number: number): string {
+  return `${repoLabel(repo)} #${number}`;
+}
+
+/** The repo label and issue number, treated by state. A link to the issue in Phase 1. */
+export function issueToken(issue: { number: number; url: string }, state: RunState, repo: string): HTMLElement {
   const href = githubHref(issue.url);
-  const text = `#${issue.number}`;
+  const parts = [el("span", { class: "oc-repo" }, repoLabel(repo)), ` #${issue.number}`];
   return href === null
-    ? el("span", { class: TOKEN[state] }, text)
-    : el("a", { class: TOKEN[state], attrs: { href, ...OUT_ATTRS } }, text);
+    ? el("span", { class: TOKEN[state] }, ...parts)
+    : el("a", { class: TOKEN[state], attrs: { href, ...OUT_ATTRS } }, ...parts);
 }
 
 /** What the hover card shows. Every field but the first five is optional data. */
@@ -281,7 +291,7 @@ export function issueHoverCard(h: HoverIssue, options: { id?: string; open?: boo
       class: `oc-hover${options.open ? " oc-hover--open" : ""}`,
       attrs: { role: "tooltip", id: options.id ?? `oc-hover-${++hoverIds}` },
     },
-    el("div", { class: "oc-hover__title" }, `#${h.number} ${h.title}`),
+    el("div", { class: "oc-hover__title" }, `${issueRef(h.repo, h.number)} ${h.title}`),
     grid,
     links.length > 0 ? foot : null,
   );
@@ -294,7 +304,7 @@ export function issueHoverCard(h: HoverIssue, options: { id?: string; open?: boo
  */
 export function issueTokenWithHover(h: HoverIssue, options: { open?: boolean; badge?: boolean } = {}): HTMLElement {
   const card = issueHoverCard(h, options);
-  const token = issueToken(h, h.state);
+  const token = issueToken(h, h.state, h.repo);
   token.setAttribute("aria-describedby", card.id);
   const waiting = h.state === "queued" || h.state === "waiting";
   const reason = waiting && options.badge !== false ? primaryReason(h.reasons) : null;
@@ -371,7 +381,7 @@ export function alarmCard(c: WaitingCard, options: AlarmOptions): HTMLElement {
       return card("blocked", density, {
         head: [tag("BLOCKED", "caution"), kindLabel("needs your answer"), ageLabel(c.since, now)],
         title: [item.question ?? item.issue.title],
-        meta: [el("b", {}, `#${item.issue.number}`), ` ${dot([item.issue.title, item.repo, item.issue.area])}`],
+        meta: [el("b", {}, issueRef(item.repo, item.issue.number)), ` ${dot([item.issue.title, item.issue.area])}`],
         actions: [linkOut("Reply in GitHub", item.replyUrl ?? item.pr?.url ?? item.issue.url)],
       });
     }
@@ -381,7 +391,7 @@ export function alarmCard(c: WaitingCard, options: AlarmOptions): HTMLElement {
       const pr = item.pr;
       return card("approval", density, {
         head: [tag(tier === null ? "TIER" : `TIER ${tier}`, "tier"), kindLabel("approval in GitHub"), ageLabel(c.since, now)],
-        title: [`#${item.issue.number} ${item.issue.title}`],
+        title: [`${issueRef(item.repo, item.issue.number)} ${item.issue.title}`],
         meta: [
           dot([
             reason,
@@ -403,7 +413,7 @@ export function alarmCard(c: WaitingCard, options: AlarmOptions): HTMLElement {
           kindLabel(item.runs !== null && item.runs > 1 ? "gate failed after escalation" : "gate failed"),
           ageLabel(c.since, now),
         ],
-        title: [`#${item.issue.number} ${item.issue.title}`],
+        title: [`${issueRef(item.repo, item.issue.number)} ${item.issue.title}`],
         meta: [
           dot([
             item.failedCheck ? `${item.failedCheck.name} failed` : null,
