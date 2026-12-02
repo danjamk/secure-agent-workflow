@@ -50,7 +50,7 @@ export function dayStart(resetsAt: string): number {
 // ---- Waiting on you --------------------------------------------------------
 
 export type WaitingCard =
-  | { kind: "blocked" | "approval" | "failed"; since: string; item: WaitingItem }
+  | { kind: "blocked" | "approval" | "failed"; since: string; item: WaitingItem; /** 1-based, when the feed ranks its items. */ position?: number }
   /** `spend.paused` with issues queued behind the limit, and no `pause` to explain it. */
   | { kind: "queue-paused"; since: null; queued: number; resetsAt: string }
   /** The factory's `pause`: why nothing new starts. */
@@ -76,15 +76,24 @@ export type WaitingView = {
 const KIND_ORDER = { blocked: 0, approval: 1, failed: 2 } as const;
 
 export function waitingView(waiting: Waiting, factory: Factory): WaitingView {
+  // A feed that ranks its items (diligence-kit 216) sets the order and the numbers;
+  // without `priority` on every item, keep the kind-then-age order and no numbers.
+  const ranked = waiting.items.length > 0 && waiting.items.every((x) => x.priority !== undefined);
   const items = waiting.items
     .map((item, i) => ({ item, i }))
     .sort(
       (a, b) =>
+        (ranked ? a.item.priority! - b.item.priority! : 0) ||
         KIND_ORDER[a.item.kind] - KIND_ORDER[b.item.kind] ||
         Date.parse(a.item.since) - Date.parse(b.item.since) ||
         a.i - b.i,
     )
-    .map(({ item }): WaitingCard => ({ kind: item.kind, since: item.since, item }));
+    .map(({ item }, n): WaitingCard => ({
+      kind: item.kind,
+      since: item.since,
+      item,
+      ...(ranked ? { position: n + 1 } : {}),
+    }));
 
   const cards: WaitingCard[] = [];
   const { pause, spend } = factory;

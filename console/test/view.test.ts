@@ -56,6 +56,21 @@ describe("waiting on you", () => {
     expect(view.count).toBe(3);
   });
 
+  it("orders by priority and numbers the cards when the feed ranks its items", () => {
+    const { waiting, factory } = fixture("waiting-ranked");
+    const view = waitingView(waiting, factory);
+    expect(view.cards.map(label)).toEqual(["failed #46", "approval #47", "approval #51", "blocked #48", "blocked #52"]);
+    expect(view.cards.map((c) => ("position" in c ? c.position : null))).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it("keeps today's order and no numbers without priority", () => {
+    const { waiting, factory } = fixture("waiting-ranked");
+    for (const item of waiting.items) delete item.priority;
+    const view = waitingView(waiting, factory);
+    expect(view.cards.map(label)).toEqual(["blocked #52", "blocked #48", "approval #51", "approval #47", "failed #46"]);
+    expect(view.cards.every((c) => !("position" in c))).toBe(true);
+  });
+
   it("orders by kind before age, and oldest first within each kind", () => {
     const { waiting, factory } = fixture("working");
     const [blocked, approval, failed] = waiting.items;

@@ -18,6 +18,7 @@ All times are on 2026-11-24, UTC. In every file, the runs' costs sum to `spend.t
 | `usage-session-hit.json` | `working` with a session-limit hit at 11:05 that resets at 16:00 |
 | `usage-paused.json` | `working` with the queue paused for `usage_limit` from 14:10 until 16:00, and that hit as the last one |
 | `usage-by-source.json` | `combined-running` with `spend.shareToday` across `factory` (57%), `source-b` (31%) and `source-c` (12%), and a weekly-limit hit from the day before |
+| `waiting-ranked.json` | `working` with five waiting items that carry `action` and `priority` (diligence-kit 216), in feed order 4, 2, 1, 3, 5, with mixed verbs and one `then` |
 | `idle-empty-queue.json` | A single-source feed with nothing running and an empty queue |
 
 Names in them are placeholders: `source-b` and `source-c` stand for two other hosts' sources on a combined feed. `reference-build` stands for the reference build's repo, and `factory` on `devbox` for a local host's source.

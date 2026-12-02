@@ -10,7 +10,7 @@
  * the console's CSP blocks. Nothing here approves or merges: approve, reply and
  * every other action except Stop are links out to GitHub.
  */
-import type { Factory, Run, RunState, WaitReasonKind } from "./api.js";
+import type { Factory, Run, RunState, WaitingItem, WaitReasonKind } from "./api.js";
 import { append, el, githubHref, logHref, OUT_ATTRS, svg, type Child } from "./dom.js";
 import {
   API_EQUIVALENT_NOTE,
@@ -382,10 +382,43 @@ export function plainReason(text: string | null | undefined, cutAtColon = false)
   return startsInCode ? t : t[0]!.toUpperCase() + t.slice(1);
 }
 
+/** The "Your move" line: what to do, and what follows. Null on a feed without `action`. */
+function yourMove(item: WaitingItem): HTMLElement | null {
+  const a = item.action;
+  if (!a) return null;
+  const line = el(
+    "div",
+    { class: "oc-alarm__move", attrs: { "data-part": "your-move" } },
+    el("b", {}, "Your move: "),
+    a.text,
+    a.then ? ` Then ${a.then.charAt(0).toLowerCase()}${a.then.slice(1)}` : "",
+  );
+  style(line, { "margin-top": "6px" });
+  return line;
+}
+
+/** The card's primary button: the feed's verb when it gave one, else the fixed label. */
+function primary(item: WaitingItem, fallback: string, href: string | null | undefined): HTMLAnchorElement | null {
+  return linkOut(item.action?.verb ?? fallback, href);
+}
+
+function positionBadge(n: number): HTMLElement {
+  const badge = el("span", { attrs: { "data-part": "position" } }, String(n));
+  style(badge, { "font-family": "var(--font-mono)", "font-weight": "700", "margin-right": "8px" });
+  return badge;
+}
+
 function card(
   edge: "blocked" | "approval" | "alert",
   density: Density,
-  parts: { head: Child[]; title: Child[]; meta: Child[]; actions: Array<HTMLElement | null> },
+  parts: {
+    head: Child[];
+    title: Child[];
+    meta: Child[];
+    actions: Array<HTMLElement | null>;
+    move?: HTMLElement | null;
+    position?: number;
+  },
 ): HTMLElement {
   const cls = ["oc-alarm", `oc-alarm--${edge}`, density === "full" ? null : `oc-alarm--${density}`]
     .filter(Boolean)
@@ -394,8 +427,16 @@ function card(
   return el(
     "article",
     { class: cls },
-    el("div", { class: "oc-alarm__head" }, ...parts.head),
+    el(
+      "div",
+      { class: "oc-alarm__head" },
+      parts.position === undefined
+        ? null
+        : positionBadge(parts.position),
+      ...parts.head,
+    ),
     el("div", { class: "oc-alarm__title" }, ...parts.title),
+    parts.move ?? null,
     parts.meta.length > 0 ? el("div", { class: "oc-alarm__meta" }, ...parts.meta) : null,
     actions.length > 0 ? el("div", { class: "oc-alarm__actions" }, ...actions) : null,
   );
@@ -432,11 +473,13 @@ export function alarmCard(c: WaitingCard, options: AlarmOptions): HTMLElement {
     case "blocked": {
       const { item } = c;
       return card("blocked", density, {
+        position: c.position,
+        move: yourMove(item),
         head: [tag("BLOCKED", "caution"), kindLabel("needs your answer"), ageLabel(c.since, now)],
         title: [whereLine(item), plainReason(item.question) ?? item.issue.title],
         meta: [el("b", {}, ...issueTitle({ issue: item.issue }).slice(0, 1)), ` ${dot([item.issue.title, item.issue.area])}`],
         actions: [
-          linkOut("Reply in GitHub", item.replyUrl ?? item.issue.url),
+          primary(item, "Reply in GitHub", item.replyUrl ?? item.issue.url),
           el("span", { class: "oc-alarm__hint" }, "Reply on the issue to answer"),
         ],
       });
@@ -446,11 +489,13 @@ export function alarmCard(c: WaitingCard, options: AlarmOptions): HTMLElement {
       const { tier, reason } = parseTierLine(item.pr?.tierLine ?? null);
       const pr = item.pr;
       return card("approval", density, {
+        position: c.position,
+        move: yourMove(item),
         head: [tag(tier === null ? "TIER" : `TIER ${tier}`, "tier"), kindLabel("approval in GitHub"), ageLabel(c.since, now)],
         title: [whereLine(item), ...issueTitle(item)],
         meta: plainReason(reason, true) ? [plainReason(reason, true)!] : [],
         actions: [
-          linkOut("Approve in GitHub", pr?.url),
+          primary(item, "Approve in GitHub", pr?.url),
           density === "full" && pr ? textLink("Files", `${pr.url}/files`) : null,
         ],
       });
@@ -458,6 +503,8 @@ export function alarmCard(c: WaitingCard, options: AlarmOptions): HTMLElement {
     case "failed": {
       const { item } = c;
       return card("alert", density, {
+        position: c.position,
+        move: yourMove(item),
         head: [
           tag("FAILED", "failed"),
           kindLabel(item.runs !== null && item.runs > 1 ? "gate failed after escalation" : "gate failed"),
@@ -472,7 +519,9 @@ export function alarmCard(c: WaitingCard, options: AlarmOptions): HTMLElement {
             item.costUsd === null ? null : usd(item.costUsd),
           ]),
         ],
-        actions: [linkOut("Check run", item.failedCheck?.url), linkOut("PR", item.pr?.url)],
+        actions: item.action
+          ? [primary(item, "", item.pr?.url ?? item.failedCheck?.url), item.pr && item.failedCheck ? textLink("Check run", item.failedCheck.url) : null]
+          : [linkOut("Check run", item.failedCheck?.url), linkOut("PR", item.pr?.url)],
       });
     }
     case "queue-paused":

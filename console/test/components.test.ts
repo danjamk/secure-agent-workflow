@@ -93,6 +93,22 @@ describe("run data renders as text", () => {
     expectNoInjectedMarkup(wrap);
   });
 
+  it("shows the position, Your move line and the feed's verb on ranked cards", () => {
+    const nodes = cards("waiting-ranked").map((c) => mount(alarmCard(c, { now: NOW })));
+    expect(nodes.map((n) => text(n.querySelector("[data-part=position]")))).toEqual(["1", "2", "3", "4", "5"]);
+    expect(text(nodes[1]!.querySelector("[data-part=your-move]"))).toBe("Your move: Review the PR and merge it.");
+    expect(text(nodes[3]!.querySelector("[data-part=your-move]"))).toBe("Your move: Answer the question on the issue. Then the run resumes.");
+    expect(nodes[1]!.querySelector(".oc-alarm__actions a")?.textContent).toBe("Review and merge in GitHub");
+    expect(nodes[4]!.querySelector(".oc-alarm__actions a")?.textContent).toBe("Reply on the issue");
+  });
+
+  it("renders a card as today without action and priority", () => {
+    const node = mount(alarmCard(cardOf("working", "approval"), { now: NOW }));
+    expect(node.querySelector("[data-part=position]")).toBeNull();
+    expect(node.querySelector("[data-part=your-move]")).toBeNull();
+    expect(node.querySelector(".oc-alarm__actions a")?.textContent).toBe("Approve in GitHub");
+  });
+
   it("renders a <script> title and question as text in an alarm card", () => {
     const c = cardOf("working", "blocked");
     if (c.kind !== "blocked") throw new Error();

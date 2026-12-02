@@ -57,6 +57,7 @@ describe("the fixtures", () => {
       "usage-none",
       "usage-paused",
       "usage-session-hit",
+      "waiting-ranked",
       "working",
     ]);
   });
