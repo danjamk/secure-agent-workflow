@@ -11,14 +11,14 @@
   --hub: #101c3a;
   --text-1: #e6eeff;
   --text-2: #a0b5db;
-  --text-3: #6179a5;
+  --text-3: #788db2;
   --text-bright: #f4f8ff;
   --key-top: #1f3259;
   --key-bottom: #1a2b4e;
-  --signal-top: #3c7cf5;
+  --signal-top: #1f68f4;
   --signal-bottom: #2a66e6;
   --signal-edge: #13348a;
-  --stop-top: #e03656;
+  --stop-top: #d82144;
   --stop-bottom: #c8264a;
   --stop-edge: #6e0a20;
   --on-stop: #fff1f3;
@@ -34,7 +34,7 @@
   --approval: #7fd6ff;
   --failed: #ff4d6a;
   --merged: #e6eeff;
-  --stopped: #506390;
+  --stopped: #596ea0;
   --shadow-chassis: inset 0 1px 0 rgba(255,255,255,.22), inset 0 -1px 0 rgba(0,0,0,.6), 0 0 0 1px #040a18, 0 24px 48px rgba(0,0,0,.55);
   --shadow-panel: inset 0 1px 0 rgba(255,255,255,.07), 0 0 0 1px #040a18;
   --shadow-well: inset 0 3px 10px rgba(0,0,0,.95), 0 0 0 1px #040a18, 0 1px 0 rgba(255,255,255,.07);

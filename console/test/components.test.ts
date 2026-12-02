@@ -200,6 +200,13 @@ describe("Key", () => {
   it("renders a text link-out with ↗", () => {
     expect(textLink("PR", "https://github.com/o/r/pull/1")!.textContent).toBe("PR ↗");
   });
+
+  it("marks a text link with an underline and weight, not colour alone (#151)", () => {
+    const a = textLink("PR", "https://github.com/o/r/pull/1")!;
+    expect(a.style.getPropertyValue("text-decoration")).toContain("underline");
+    expect(a.style.getPropertyValue("font-weight")).toBe("500");
+    expect(a.style.getPropertyValue("color")).toBe("var(--text-1)");
+  });
 });
 
 // ---- StatusGlyph -----------------------------------------------------------
