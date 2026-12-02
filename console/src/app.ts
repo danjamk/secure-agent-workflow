@@ -1093,6 +1093,8 @@ export function startApp(options: AppOptions): App {
   /** Bumped on every successful fetch whose body differs from the last. */
   let dataVersion = 0;
   let lastBody = "";
+  /** Bumped when a stop's poll hands the page newer runs than a refresh in flight may carry. */
+  let adoptions = 0;
 
   const layout = (): Layout => (media.matches ? "pager" : "desktop");
 
@@ -1104,6 +1106,7 @@ export function startApp(options: AppOptions): App {
     adopt(runs) {
       if (snapshot === null) return;
       snapshot = { ...snapshot, runs };
+      adoptions++;
       lastBody = JSON.stringify([snapshot.waiting, runs, snapshot.factory]);
       dataVersion++;
       render();
@@ -1149,9 +1152,12 @@ export function startApp(options: AppOptions): App {
   }
 
   async function refresh(): Promise<void> {
+    const adoptedBefore = adoptions;
     try {
-      const [waiting, runs, factory] = await Promise.all([getWaiting(fetchFn), getRuns(undefined, fetchFn), getFactory(fetchFn)]);
+      const [waiting, fetchedRuns, factory] = await Promise.all([getWaiting(fetchFn), getRuns(undefined, fetchFn), getFactory(fetchFn)]);
       if (stopped) return;
+      // A stop's poll adopted newer runs while this refresh was in flight: don't put the older ones back.
+      const runs = adoptions !== adoptedBefore && snapshot !== null ? snapshot.runs : fetchedRuns;
       lastSuccessAt = now();
       const body = JSON.stringify([waiting, runs, factory]);
       if (body !== lastBody) {

@@ -349,6 +349,18 @@ describe("after the request", () => {
     app.stop();
   });
 
+  it("sends nothing when a refresh during the hold shows the run already stopping", async () => {
+    const { root, n, app } = await boot();
+    press(stopButton(root)!);
+    await advance(500);
+    n.state.runs = "stopping";
+    await app.refresh();
+    await advance(HOLD_MS);
+    release();
+    expect(n.posts()).toHaveLength(0);
+    app.stop();
+  });
+
   it("works from the pager's full-width button", async () => {
     const { root, n, app } = await boot(net(), true);
     const button = stopButton(root)!;

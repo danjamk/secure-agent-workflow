@@ -250,6 +250,13 @@ export function createStopController(options: StopOptions): StopController {
       options.changed();
       return;
     }
+    // A refresh during the hold may have shown the stop already under way, or the
+    // route gone: the same checks as `begin`, so one run still gets one request.
+    if (run.stopSteps.length > 0 || !options.available()) {
+      locals.delete(key);
+      options.changed();
+      return;
+    }
     locals.set(key, { kind: "sending" });
     announce(`Stopping run ${issue}`);
     options.changed();
@@ -262,14 +269,15 @@ export function createStopController(options: StopOptions): StopController {
     } catch (error) {
       // A 202 whose body can't be read was still accepted: wait for the feed to confirm.
       if (!(error instanceof ApiError && error.status === 202)) {
-        if (destroyed) return;
+        // The feed already ended this stop while the request was out: leave it ended.
+        if (destroyed || locals.get(key)?.kind !== "sending") return;
         locals.set(key, { kind: "failed", message: failure(error) });
         announce(`Stop failed for run ${issue}. It is still running`);
         options.changed();
         return;
       }
     }
-    if (destroyed) return;
+    if (destroyed || locals.get(key)?.kind !== "sending") return;
     locals.set(key, { kind: "stopping" });
     options.changed();
     schedule(key, repo, issue);
