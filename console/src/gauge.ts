@@ -11,7 +11,7 @@
  */
 import { apiEquivalentCap, usd } from "./components.js";
 import { append, el, svg } from "./dom.js";
-import { utcClock, type SpendView, type SpendZone } from "./view.js";
+import { clock, type SpendView, type SpendZone } from "./view.js";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -32,16 +32,10 @@ export function limitUsd(value: number): string {
   return Number.isInteger(value) ? `$${value}` : usd(value);
 }
 
-/** "24:00" for a reset at midnight, which is the end of today, not its start. */
-export function resetClock(resetsAt: string): string {
-  const clock = utcClock(resetsAt);
-  return clock === "00:00" ? "24:00" : clock;
-}
-
 /** "◇ $103 by 24:00 UTC", or null without a forecast or while paused for spend. */
 export function forecastChip(view: SpendView): string | null {
   if (view.forecastUsd === null || view.runway.kind === "paused") return null;
-  return `◇ $${Math.round(view.forecastUsd)} by ${resetClock(view.resetsAt)} UTC`;
+  return `◇ $${Math.round(view.forecastUsd)} by ${clock(view.resetsAt)}`;
 }
 
 /** Two decimals at most, for SVG coordinates. */
@@ -159,7 +153,7 @@ function forecastPointer(share: number): SVGElement {
 
 export function dialLabel(view: SpendView): string {
   const spend = `Spend ${usd(view.todayUsd)} of ${limitUsd(view.limitUsd)} limit`;
-  if (view.runway.kind === "paused") return `${spend}; queue paused for spend until ${resetClock(view.resetsAt)} UTC`;
+  if (view.runway.kind === "paused") return `${spend}; queue paused for spend until ${clock(view.resetsAt)}`;
   if (view.forecastUsd === null) return `${spend}; no burn rate yet`;
   return `${spend}; projected $${Math.round(view.forecastUsd)} by midnight UTC`;
 }
@@ -279,9 +273,9 @@ export function runwayLabel(view: SpendView): string {
   const spend = `Spend ${usd(view.todayUsd)} of ${limit} limit`;
   switch (view.runway.kind) {
     case "paused":
-      return `Spend reached the ${limit} limit${view.pausedAt ? ` at ${utcClock(view.pausedAt)}` : ""}; paused until ${resetClock(view.resetsAt)} UTC`;
+      return `Spend reached the ${limit} limit${view.pausedAt ? ` at ${clock(view.pausedAt)}` : ""}; paused until ${clock(view.resetsAt)}`;
     case "pauses":
-      return `${spend}; projected to reach the limit at ${utcClock(view.runway.at)} UTC`;
+      return `${spend}; projected to reach the limit at ${clock(view.runway.at)}`;
     case "within":
       return `${spend}; projected $${Math.round(view.forecastUsd ?? view.todayUsd)} by midnight UTC, within the limit`;
     case "unknown":
@@ -381,7 +375,7 @@ export function runwayFace(view: SpendView): SVGElement {
         : null;
   if (crossing) {
     const cx = x(crossing.at);
-    const marker = label(cx - 5, 188, `${crossing.word} ${utcClock(crossing.at)}`, LABEL_9, token("blocked"), "end");
+    const marker = label(cx - 5, 188, `${crossing.word} ${clock(crossing.at)}`, LABEL_9, token("blocked"), "end");
     marker.setAttribute("class", "oc-gauge__crossing-label");
     append(
       face,

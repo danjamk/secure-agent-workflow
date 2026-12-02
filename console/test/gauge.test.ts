@@ -81,8 +81,8 @@ describe("dial face", () => {
     const gauge = mount(spendGauge(working(), { face: "dial", storage: memory().storage }));
     const dial = gauge.querySelector(".oc-gauge__face--dial")!;
     expect(text(dial, ".oc-gauge__readout")).toBe("$41.20");
-    expect(text(dial, ".oc-gauge__chip")).toBe("◇ $103 by 24:00 UTC");
-    expect(text(gauge, ".oc-gauge__pause")).toBe("pauses 19:37 · 5h 17m");
+    expect(text(dial, ".oc-gauge__chip")).toBe("◇ $103 by 6:00 PM CST");
+    expect(text(gauge, ".oc-gauge__pause")).toBe("pauses 1:36 PM CST · 5h 17m");
     expect(dial.textContent).toContain("LIMIT $75");
     expect(dial.getAttribute("aria-label")).toBe("Spend $41.20 of $75 limit; projected $103 by midnight UTC");
   });
@@ -142,7 +142,7 @@ describe("dial face", () => {
     expect(dial.querySelector(".oc-gauge__forecast")).toBeNull();
     expect(dial.querySelector(".oc-gauge__chip")).toBeNull();
     const line = gauge.querySelector<HTMLElement>(".oc-gauge__pause")!;
-    expect(line.textContent).toBe("paused · resets 00:00");
+    expect(line.textContent).toBe("paused · resets 6:00 PM CST");
     expect(line.style.getPropertyValue("color")).toBe("var(--failed)");
   });
 
@@ -165,9 +165,9 @@ describe("dial face", () => {
 });
 
 describe("runway face", () => {
-  it("working: today's line, the dashed projection, the cone, the bands and the crossing at 19:37", () => {
+  it("working: today's line, the dashed projection, the cone, the bands and the crossing at 1:36 PM CST", () => {
     const face = runwayFace(working());
-    expect(face.getAttribute("aria-label")).toBe("Spend $41.20 of $75 limit; projected to reach the limit at 19:37 UTC");
+    expect(face.getAttribute("aria-label")).toBe("Spend $41.20 of $75 limit; projected to reach the limit at 1:36 PM CST");
     // The limit band ends at $75 and the caution band at $60, on a chart topped at $90.
     expect(attr(face, ".oc-gauge__band--limit", "height")).toBe("28.67");
     expect(attr(face, ".oc-gauge__band--caution", "y")).toBe("52.67");
@@ -182,7 +182,7 @@ describe("runway face", () => {
     expect(projection.getAttribute("points")!.split(" ")[0]).toBe(today[today.length - 1]);
     expect(face.querySelector(".oc-gauge__cone")).not.toBeNull();
     // The crossing marker sits on the limit line at 19:37.
-    expect(text(face, ".oc-gauge__crossing-label")).toBe("PAUSES 19:37");
+    expect(text(face, ".oc-gauge__crossing-label")).toBe("PAUSES 1:36 PM CST");
     expect(attr(face, ".oc-gauge__crossing", "cy")).toBe("52.67");
     expect(Number(attr(face, ".oc-gauge__crossing", "cx"))).toBeCloseTo(28 + ((19 * 60 + 37) / 1440) * 224, 0);
   });
@@ -211,12 +211,12 @@ describe("runway face", () => {
     expect(face.querySelector(".oc-gauge__cone")).toBeNull();
   });
 
-  it("paused for spend: no projection or cone, and the crossing at the pause, 19:37", () => {
+  it("paused for spend: no projection or cone, and the crossing at the pause, 1:36 PM CST", () => {
     const face = runwayFace(paused());
-    expect(face.getAttribute("aria-label")).toBe("Spend reached the $75 limit at 19:37; paused until 24:00 UTC");
+    expect(face.getAttribute("aria-label")).toBe("Spend reached the $75 limit at 1:37 PM CST; paused until 6:00 PM CST");
     expect(face.querySelector(".oc-gauge__projection")).toBeNull();
     expect(face.querySelector(".oc-gauge__cone")).toBeNull();
-    expect(text(face, ".oc-gauge__crossing-label")).toBe("PAUSED 19:37");
+    expect(text(face, ".oc-gauge__crossing-label")).toBe("PAUSED 1:37 PM CST");
     expect(text(face, ".oc-gauge__readout")).toBe("$75.00");
     expect(attr(face, ".oc-gauge__readout", "fill")).toBe("var(--failed)");
   });
@@ -229,7 +229,7 @@ describe("runway face", () => {
     );
     expect(missing.querySelector(".oc-gauge__crossing")).toBeNull();
     expect(missing.querySelector(".oc-gauge__crossing-label")).toBeNull();
-    expect(missing.getAttribute("aria-label")).toBe("Spend reached the $75 limit; paused until 24:00 UTC");
+    expect(missing.getAttribute("aria-label")).toBe("Spend reached the $75 limit; paused until 6:00 PM CST");
     const operator = runwayFace(
       view("paused-spend", (f) => {
         f.pause = { ...f.pause!, reason: "operator" };
@@ -331,8 +331,8 @@ describe("pager strip", () => {
     expect(bar.style.getPropertyValue("--safe")).toBe("80%");
     expect(strip.querySelector<HTMLElement>(".oc-bullet__fill")!.style.getPropertyValue("--v")).toBe("54.9%");
     expect(strip.querySelector(".oc-bullet__limit")).not.toBeNull();
-    expect(text(strip, ".oc-gauge__pause")).toBe("pauses 19:37 · 5h 17m");
-    expect(text(strip, ".oc-alarm__meta")).toBe("burning $6.40/h · ◇ $103 by 24:00 UTC at this rate");
+    expect(text(strip, ".oc-gauge__pause")).toBe("pauses 1:36 PM CST · 5h 17m");
+    expect(text(strip, ".oc-alarm__meta")).toBe("burning $6.40/h · ◇ $103 by 6:00 PM CST at this rate");
   });
 
   it("within the limit: the runway line reads so", () => {
@@ -348,7 +348,7 @@ describe("pager strip", () => {
     expect(value.textContent).toBe("$75.00");
     expect(value.style.getPropertyValue("color")).toBe("var(--failed)");
     expect(strip.querySelector<HTMLElement>(".oc-bullet__fill")!.style.getPropertyValue("--v")).toBe("100%");
-    expect(text(strip, ".oc-gauge__pause")).toBe("paused · resets 00:00");
+    expect(text(strip, ".oc-gauge__pause")).toBe("paused · resets 6:00 PM CST");
     expect(strip.querySelector(".oc-alarm__meta")).toBeNull();
   });
 
@@ -361,8 +361,8 @@ describe("pager strip", () => {
 });
 
 describe("forecast chip", () => {
-  it("names the reset in UTC, as 24:00 at midnight", () => {
-    expect(forecastChip(working())).toBe("◇ $103 by 24:00 UTC");
+  it("names the reset in UTC, as 6:00 PM CST at midnight", () => {
+    expect(forecastChip(working())).toBe("◇ $103 by 6:00 PM CST");
     expect(forecastChip(paused())).toBeNull();
     expect(forecastChip(noHourly())).toBeNull();
   });

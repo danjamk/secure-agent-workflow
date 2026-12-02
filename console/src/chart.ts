@@ -8,7 +8,7 @@
  */
 import { append, el } from "./dom.js";
 import type { Run, RunState, Runs } from "./api.js";
-import { utcClock } from "./view.js";
+import { clock } from "./view.js";
 
 const HOUR = 3_600_000;
 
@@ -73,7 +73,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** What the bar says to a screen reader and in the hover card's title. */
 function hourTitle(b: HourBucket): string {
-  return `${utcClock(b.start)} UTC · ${plural(b.total, "run")}`;
+  return `${clock(b.start)} · ${plural(b.total, "run")}`;
 }
 
 /** The hover card, in the console's own `oc-hover` look. Shown on hover and focus. */
@@ -141,7 +141,7 @@ export function runsChart(runs: Runs, now: number): HTMLElement {
     append(plot, column);
   });
 
-  const axis = css(el("div", { attrs: { "data-part": "chart-axis" } }, el("span", {}, `${utcClock(buckets[0]!.start)} UTC`), el("span", {}, "now")), {
+  const axis = css(el("div", { attrs: { "data-part": "chart-axis" } }, el("span", {}, `${clock(buckets[0]!.start)}`), el("span", {}, "now")), {
     display: "flex",
     "justify-content": "space-between",
     "font-family": "var(--font-mono)",

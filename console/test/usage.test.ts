@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { checkFactory, checkRuns, checkWaiting, type Factory } from "../src/api";
 import { renderDesktop, renderPager, wireHoverCards, type Snapshot } from "../src/app";
 import { feedState } from "../src/view";
-import { API_EQUIVALENT_NOTE, shareView, subscriptionView, usageWindowLabel, utcWhen } from "../src/view";
+import { API_EQUIVALENT_NOTE, shareView, subscriptionView, usageWindowLabel, when } from "../src/view";
 
 type Raw = { waiting: unknown; runs: unknown; factory: unknown };
 const raw = import.meta.glob<Raw>("./fixtures/*.json", { eager: true, import: "default" });
@@ -77,14 +77,14 @@ describe("the Subscription block", () => {
 
   it("shows the last hit's window, time and reset", () => {
     const page = render("usage-session-hit", "2026-11-24T14:20:05Z");
-    expect(text(spend(page).querySelector('[data-part="usage-last-hit"]'))).toBe("Last hit: 5-hour session limit at 11:05 UTC · resets 16:00 UTC");
+    expect(text(spend(page).querySelector('[data-part="usage-last-hit"]'))).toBe("Last hit: 5-hour session limit at 5:05 AM CST · resets 10:00 AM CST");
     expect(spend(page).querySelector('[data-part="usage-none"]')).toBeNull();
   });
 
   it("counts down while a source is paused for the usage limit", () => {
     const page = render("usage-paused", "2026-11-24T14:20:05Z");
     expect(text(spend(page).querySelector('[data-part="usage-pause"]'))).toBe("▲ paused at the usage limit · resumes in 1h 40m");
-    expect(text(spend(page).querySelector('[data-part="usage-last-hit"]'))).toContain("14:10 UTC · resets 16:00 UTC");
+    expect(text(spend(page).querySelector('[data-part="usage-last-hit"]'))).toContain("8:10 AM CST · resets 10:00 AM CST");
     // A minute later, a minute less.
     const later = render("usage-paused", "2026-11-24T14:21:05Z");
     expect(text(later.querySelector('[data-part="usage-countdown"]'))).toBe("resumes in 1h 39m");
@@ -117,7 +117,7 @@ describe("the Subscription block", () => {
     const s = fixture("usage-by-source");
     s.factory.usage = { lastLimitHit: { window: "weekly", at: "2026-11-24T09:00:00Z", resetsAt: "2026-11-27T09:00:00Z" } };
     const hit = subscriptionView(s.factory, at("2026-11-24T14:20:00Z")).lastHit!;
-    expect([hit.window, hit.hitText, hit.resetsText]).toEqual(["weekly", "09:00 UTC", "Fri 09:00 UTC"]);
+    expect([hit.window, hit.hitText, hit.resetsText]).toEqual(["weekly", "3:00 AM CST", "Fri 3:00 AM CST"]);
   });
 
   it("names windows the plan has and passes others through", () => {
@@ -126,7 +126,7 @@ describe("the Subscription block", () => {
     expect(usageWindowLabel("weekly")).toBe("weekly");
     expect(usageWindowLabel("seven_day_opus")).toBe("weekly");
     expect(usageWindowLabel("monthly_cap")).toBe("monthly cap");
-    expect(utcWhen("2026-11-24T14:10:00Z", "2026-11-24T01:00:00Z")).toBe("14:10 UTC");
+    expect(when("2026-11-24T14:10:00Z", "2026-11-24T01:00:00Z")).toBe("Tue 8:10 AM CST");
   });
 
   it("is on the pager too", () => {

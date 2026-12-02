@@ -15,7 +15,8 @@ import { append, el, githubHref, logHref, OUT_ATTRS, svg, type Child } from "./d
 import {
   API_EQUIVALENT_NOTE,
   duration,
-  utcClock,
+  clock,
+  utcTitle,
   type FeedState,
   type ShareSegment,
   type SubscriptionView,
@@ -34,9 +35,11 @@ export function age(since: string, now: number): string {
   return `${Math.floor(minutes / (24 * 60))}d`;
 }
 
-/** "09:41:02", UTC: the time on a log step. */
-export function utcTime(at: string): string {
-  return new Date(Date.parse(at)).toISOString().slice(11, 19);
+/** "9:41:02 AM CST": the time on a log step, in the browser's time zone. */
+export function localTime(at: string): string {
+  return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit", timeZoneName: "short" })
+    .format(Date.parse(at))
+    .replace(/\u202f/g, " ");
 }
 
 /** "$4.06". */
@@ -530,7 +533,7 @@ export function alarmCard(c: WaitingCard, options: AlarmOptions): HTMLElement {
       return card("blocked", density, {
         head: [tag("QUEUE", "caution"), kindLabel("paused for spend")],
         title: [`${plural(c.queued, "issue", "issues")} queued behind the daily limit`],
-        meta: [`raise the daily limit or wait for the reset at ${utcClock(c.resetsAt)} UTC`],
+        meta: [`raise the daily limit or wait for the reset at ${clock(c.resetsAt)}`],
         actions: [linkOut("Queue in GitHub", options.queueUrl ?? QUEUE_URL)],
       });
     case "paused": {
@@ -542,7 +545,7 @@ export function alarmCard(c: WaitingCard, options: AlarmOptions): HTMLElement {
             : c.by
               ? `paused by @${c.by}`
               : "paused by the operator";
-      const until = c.until === null ? "until resumed" : `until ${utcClock(c.until)} UTC`;
+      const until = c.until === null ? "until resumed" : `until ${clock(c.until)}`;
       return card("blocked", density, {
         head: [tag("QUEUE", "caution"), kindLabel(kind), ageLabel(c.since, now)],
         title: [
@@ -566,7 +569,7 @@ export function sinceClock(ms: number): string {
 }
 
 /**
- * The header's feed chip. Live shows the last update's UTC time unless
+ * The header's feed chip. Live shows the last update's local time unless
  * `clock` is false (the pager shows just "live").
  */
 export function feedStatus(feed: FeedState, options: { clock?: boolean } = {}): HTMLElement {
@@ -575,10 +578,14 @@ export function feedStatus(feed: FeedState, options: { clock?: boolean } = {}): 
     case "live":
       return el(
         "span",
-        { class: "oc-feed", attrs: { role: "status" } },
+        {
+          class: "oc-feed",
+          attrs: { role: "status", title: options.clock === false ? null : utcTitle(feed.lastFreshAt), tabindex: options.clock === false ? null : "0" },
+        },
         dotEl,
-        options.clock === false ? "live" : `live · ${utcClock(feed.lastFreshAt)}`,
+        options.clock === false ? "live" : `live · ${clock(feed.lastFreshAt)}`,
       );
+      // The UTC time is on hover and focus.
     case "connecting":
       return el("span", { class: "oc-feed", attrs: { role: "status" } }, "connecting");
     case "lost":
@@ -595,7 +602,7 @@ export function feedStatus(feed: FeedState, options: { clock?: boolean } = {}): 
 // ---- LogStep ---------------------------------------------------------------
 
 export type LogStepData = {
-  /** ISO time, shown as UTC hh:mm:ss. */
+  /** ISO time, shown in local time with the UTC time on hover. */
   at: string;
   summary: string;
   /** ✓, ✕, or … for a step still under way. */
@@ -633,7 +640,7 @@ export function logStep(step: LogStepData, options: { open?: boolean } = {}): HT
 
   const children = step.children ?? [];
   if (children.length === 0) {
-    return el("div", { class: "oc-log__step" }, el("span", { class: "oc-log__time" }, utcTime(step.at)), result, summary);
+    return el("div", { class: "oc-log__step" }, el("span", { class: "oc-log__time", attrs: { title: utcTitle(step.at), tabindex: "0" } }, localTime(step.at)), result, summary);
   }
 
   let open = options.open ?? false;
@@ -650,7 +657,7 @@ export function logStep(step: LogStepData, options: { open?: boolean } = {}): HT
   return el(
     "div",
     {},
-    el("div", { class: "oc-log__step" }, el("span", { class: "oc-log__time" }, utcTime(step.at)), toggle, result, summary),
+    el("div", { class: "oc-log__step" }, el("span", { class: "oc-log__time", attrs: { title: utcTitle(step.at), tabindex: "0" } }, localTime(step.at)), toggle, result, summary),
     body,
   );
 }

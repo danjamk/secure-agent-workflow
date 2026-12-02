@@ -74,7 +74,7 @@ describe("runs chart", () => {
     expect(last.getAttribute("aria-describedby")).toBe(card.id);
     expect(card.textContent).toContain("source");
     expect(card.textContent).toContain("factory 2 · source-b 1");
-    expect(last.getAttribute("aria-label")).toBe("14:00 UTC · 3 runs, factory 2, source-b 1");
+    expect(last.getAttribute("aria-label")).toBe("8:00 AM CST · 3 runs, factory 2, source-b 1");
   });
 
   it("counts only ended runs inside the window", () => {

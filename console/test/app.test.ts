@@ -18,7 +18,7 @@ import {
   wireHoverCards,
   type Snapshot,
 } from "../src/app";
-import { costView, feedState, runsView, waitingView, type FeedState } from "../src/view";
+import { clock, costView, feedState, runsView, waitingView, type FeedState } from "../src/view";
 
 type Raw = { waiting: unknown; runs: unknown; factory: unknown };
 
@@ -87,7 +87,7 @@ describe("the control room with each fixture", () => {
       expect(text(q(page, "header"))).toContain(`@${s.factory.operator.login}`);
       expect(text(q(page, "header"))).toContain(`slots ${s.factory.slots.used}/${s.factory.slots.cap}`);
       expect(text(q(page, "header"))).toContain(`merged today ${s.factory.mergedToday}`);
-      expect(text(q(page, "header .oc-feed"))).toMatch(/^live · \d\d:\d\d$/);
+      expect(text(q(page, "header .oc-feed"))).toMatch(/^live · \d{1,2}:\d\d [AP]M [A-Z]{3,4}$/);
 
       const view = waitingView(s.waiting, s.factory);
       expect(page.querySelectorAll('[data-section="waiting"] .oc-alarm')).toHaveLength(view.count);
@@ -119,7 +119,7 @@ describe("the working fixture", () => {
     expect(text(q(page, '[data-part="scope"]'))).toBe("3 REPOS · 1 WAVE ACTIVE");
     expect(head).toContain("slots 2/3");
     expect(head).toContain("merged today 2");
-    expect(text(q(page, "header .oc-feed"))).toBe("live · 14:20");
+    expect(text(q(page, "header .oc-feed"))).toBe("live · 8:20 AM CST");
     expect(head).toContain("@danjamk");
   });
 
@@ -237,8 +237,8 @@ describe("states", () => {
     const banner = q(page, '[data-part="banner"]')!;
     expect(text(banner.querySelector(".oc-lamp"))).toBe("▲ QUEUEpaused for spend");
     expect(text(banner)).toContain("Daily limit of $75 reached");
-    expect(text(banner)).toContain("until the reset at 00:00 UTC");
-    expect(text(q(page, ".oc-gauge__pause"))).toBe("paused · resets 00:00");
+    expect(text(banner)).toContain("until the reset at 6:00 PM CST");
+    expect(text(q(page, ".oc-gauge__pause"))).toBe("paused · resets 6:00 PM CST");
   });
 
   it("shows a stopping run's log and a disabled Stop", () => {
@@ -256,7 +256,7 @@ describe("states", () => {
     const { s, page } = desktop("stopped");
     const run = s.runs.runs.find((r) => r.state === "stopped")!;
     const r = row(page, run.issue.number);
-    expect(text(r.querySelector('[data-part="profile"]'))).toMatch(new RegExp(`^@${run.stoppedBy} \\d\\d:\\d\\d$`));
+    expect(text(r.querySelector('[data-part="profile"]'))).toMatch(new RegExp(`^@${run.stoppedBy} \\d{1,2}:\\d\\d [AP]M [A-Z]{3,4}$`));
     expect(r.querySelector(".oc-stop")).toBeNull();
     expect(text(r.nextElementSibling?.querySelector(".oc-log"))).toContain("sandbox torn down");
   });
@@ -275,7 +275,7 @@ describe("feed lost", () => {
     expect(q(page, "header .oc-feed")?.classList.contains("oc-feed--lost")).toBe(true);
     expect(q(page, '[data-part="slots"]')?.classList.contains("oc-stale")).toBe(true);
     expect(q(page, '[data-part="merged"]')?.classList.contains("oc-stale")).toBe(true);
-    expect(text(q(page, '[data-part="feed-note"]'))).toBe("Showing the last update from 14:20 · Stop still works");
+    expect(text(q(page, '[data-part="feed-note"]'))).toBe("Showing the last update from 8:20 AM CST · Stop still works");
     expect(text(q(page, '[data-part="banner"] .oc-lamp'))).toBe("▲ FEEDlost");
 
     const cards = page.querySelectorAll('[data-section="waiting"] .oc-alarm');
@@ -284,7 +284,7 @@ describe("feed lost", () => {
     expect(text(q(page, '[data-part="waiting-count"]'))).toBe("3 · last known");
     expect(q(page, '[data-section="spend"] .oc-gauge')?.classList.contains("oc-degraded")).toBe(true);
     expect(q(page, '[data-section="runs"] .oc-panel')?.classList.contains("oc-degraded")).toBe(true);
-    expect(text(q(page, '[data-section="runs"] .oc-cap'))).toBe("LAST KNOWN · 14:20");
+    expect(text(q(page, '[data-section="runs"] .oc-cap'))).toBe("LAST KNOWN · 8:20 AM CST");
 
     expect(runRows(page)).toHaveLength(7);
     expect(gaugeText(page)).toContain("$41.20");
@@ -321,7 +321,7 @@ describe("feed lost", () => {
 
 function feedClock(feed: FeedState): string {
   if (feed.state !== "lost" || feed.lastFreshAt === null) throw new Error("not lost");
-  return new Date(feed.lastFreshAt).toISOString().slice(11, 16);
+  return clock(feed.lastFreshAt);
 }
 
 describe("the hover card", () => {
@@ -441,7 +441,7 @@ describe("the pager", () => {
     const { page } = pager("stopped");
     const r42 = row(page, 42);
     expect(r42.dataset.state).toBe("stopped");
-    expect(text(q(r42, '[data-part="stopped-by"]'))).toBe("@danjamk 14:21");
+    expect(text(q(r42, '[data-part="stopped-by"]'))).toBe("@danjamk 8:21 AM CST");
     expect(r42.querySelector("button")).toBeNull();
     expect(r42.querySelectorAll('[data-part="stop-log"] .oc-log__step')).toHaveLength(3);
     expect(runningRows(page).map((r) => text(r.querySelector(".oc-token")))).toEqual(["secure-agent-workflow #50"]);
@@ -469,7 +469,7 @@ describe("the pager", () => {
   it("shows feed lost as on desktop: notice, strikes, running?, degraded, nothing blanked", () => {
     const { page } = pager("working", "lost");
     expect(q(page, ".oc-header .oc-feed")?.classList.contains("oc-feed--lost")).toBe(true);
-    expect(text(q(page, '[data-part="feed-note"]'))).toMatch(/^Showing the last update from \d\d:\d\d\. Stop still works\.$/);
+    expect(text(q(page, '[data-part="feed-note"]'))).toMatch(/^Showing the last update from \d{1,2}:\d\d [AP]M [A-Z]{3,4}\. Stop still works\.$/);
     expect(text(q(page, '[data-part="waiting-count"]'))).toBe("3 · stale");
     expect(text(q(page, '[data-part="runs-cap"]'))).toBe("LAST KNOWN");
     const r42 = row(page, 42);
@@ -505,6 +505,8 @@ function feedFetch(name: string): { fetch: Fetch; calls: string[]; fail: { on: b
   const calls: string[] = [];
   const fail = { on: false };
   const fetch: Fetch = async (url) => {
+    // The version line's own files (#168) aren't API calls; a host without them answers 404.
+    if (!url.startsWith("api/")) return new Response("not found", { status: 404 });
     calls.push(url);
     if (fail.on) throw new TypeError("network down");
     const f = rawFixture(name) as Record<string, { generatedAt: string }>;
@@ -797,4 +799,23 @@ describe("the runs table's titles and headers (#154)", () => {
       for (const h of headers) expect(h.style.getPropertyValue("overflow")).toBe("hidden");
     });
   }
+});
+
+describe("the version footer (#168)", () => {
+  it("shows the version and install time from version.json", async () => {
+    vi.useFakeTimers({ now: Date.parse("2026-11-24T14:20:00Z") });
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    const net = feedFetch("working");
+    const fetch: Fetch = async (url) =>
+      url === "version.json"
+        ? new Response(JSON.stringify({ version: "0.1.32-482c91d", installedAt: "2026-12-02T14:21:48Z" }))
+        : net.fetch(url);
+    const app = startApp({ root, fetch, matchMedia: () => media(false) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(text(root.querySelector('[data-part="version"]'))).toBe("console 0.1.32-482c91d · installed Dec 2, 8:21 AM CST");
+    app.stop();
+    vi.useRealTimers();
+    document.body.replaceChildren();
+  });
 });

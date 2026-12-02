@@ -488,7 +488,7 @@ describe("AlarmCard", () => {
     expect(text(node.querySelector(".oc-alarm__kind"))).toBe("paused for spend");
     expect(node.querySelector(".oc-alarm__age")).toBeNull();
     expect(text(node.querySelector(".oc-alarm__title"))).toBe("4 issues queued behind the daily limit");
-    expect(text(node.querySelector(".oc-alarm__meta"))).toBe("raise the daily limit or wait for the reset at 00:00 UTC");
+    expect(text(node.querySelector(".oc-alarm__meta"))).toBe("raise the daily limit or wait for the reset at 6:00 PM CST");
     expect([...node.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
       ["Queue in GitHub", QUEUE_URL],
     ]);
@@ -502,7 +502,7 @@ describe("AlarmCard", () => {
     expect(text(spend.querySelector(".oc-alarm__kind"))).toBe("paused for spend");
     expect(text(spend.querySelector(".oc-alarm__age"))).toBe("15m");
     expect(text(spend.querySelector(".oc-alarm__title"))).toBe("2 issues queued behind the daily limit");
-    expect(text(spend.querySelector(".oc-alarm__meta"))).toBe("until 00:00 UTC");
+    expect(text(spend.querySelector(".oc-alarm__meta"))).toBe("until 6:00 PM CST");
 
     const op = mount(alarmCard(cardOf("paused-operator", "paused"), { now: NOW }));
     expect(text(op.querySelector(".oc-alarm__kind"))).toBe("paused by @danjamk");
@@ -553,7 +553,7 @@ describe("FeedStatus", () => {
     expect(node.className).toBe("oc-feed");
     expect(node.getAttribute("role")).toBe("status");
     expect(node.querySelector(".oc-feed__dot")).not.toBeNull();
-    expect(node.textContent).toBe("live · 14:20");
+    expect(node.textContent).toBe("live · 8:20 AM CST");
     expect(feedStatus(feed, { clock: false }).textContent).toBe("live");
   });
 
@@ -580,9 +580,9 @@ describe("LogStep", () => {
   it("renders time, result and summary", () => {
     const ok = logStep({ at: "2026-11-24T09:41:03Z", summary: "installation token revoked", result: "ok" });
     expect(ok.className).toBe("oc-log__step");
-    expect(text(ok.querySelector(".oc-log__time"))).toBe("09:41:03");
+    expect(text(ok.querySelector(".oc-log__time"))).toBe("3:41:03 AM CST");
     expect(text(ok.querySelector(".oc-log__ok"))).toBe("✓");
-    expect(ok.textContent).toBe("09:41:03✓installation token revoked");
+    expect(ok.textContent).toBe("3:41:03 AM CST✓installation token revoked");
     const bad = logStep({ at: "2026-11-24T09:41:03Z", summary: "Ran tests: 2 failed", result: "bad" });
     expect(text(bad.querySelector(".oc-log__bad"))).toBe("✕");
   });
@@ -591,7 +591,7 @@ describe("LogStep", () => {
     const node = logStep({ at: "2026-11-24T09:41:03Z", summary: "token=[redacted] then [redacted]" });
     const red = [...node.querySelectorAll(".oc-redacted")];
     expect(red.map((r) => r.textContent)).toEqual(["[redacted]", "[redacted]"]);
-    expect(node.textContent).toBe("09:41:03token=[redacted] then [redacted]");
+    expect(node.textContent).toBe("3:41:03 AM CSTtoken=[redacted] then [redacted]");
   });
 
   it("collapses a step's children behind a ▸/▾ disclosure", () => {
@@ -618,7 +618,7 @@ describe("LogStep", () => {
     ]);
     const node = mount(logView(stopSequence(r, { feedLost: true })));
     expect(node.className).toBe("oc-well oc-log");
-    expect(node.lastElementChild!.textContent).toBe("14:21:02…tearing down sandbox · confirms when the feed returns");
+    expect(node.lastElementChild!.textContent).toBe("8:21:02 AM CST…tearing down sandbox · confirms when the feed returns");
   });
 
   it("logs a finished stop from the stopped fixture", () => {
