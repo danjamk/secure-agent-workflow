@@ -1,8 +1,8 @@
 /// <reference lib="dom" />
 /**
  * The console's app shell (W1-5): fetch the three read routes every 15
- * seconds, build W1-2's view model, and render the control room at 1440px, or
- * the pager below 760px wide (W1-6).
+ * seconds, build W1-2's view model, and render the control room (three columns from 1280px, two
+ * below that), or the pager below 760px wide (W1-6).
  *
  * The shell holds the last good snapshot and never blanks it. When the feed is
  * lost (30 s without a successful fetch, or data over 3 minutes old) it keeps
@@ -61,6 +61,8 @@ export const REFRESH_MS = 15 * SECOND;
 export const TICK_MS = SECOND;
 /** Below this width the console renders the pager (spec 0002, Two products). */
 export const PAGER_QUERY = "(max-width: 759.98px)";
+/** From this width the control room has three columns; between the pager and this it has two. */
+export const WIDE_QUERY = "(min-width: 1280px)";
 /** The runs table shows this many rows; the rest link out as "N more today". */
 export const RUN_ROWS = 10;
 /** Next shows this many queued issues; the rest link out as "N more queued". */
@@ -74,6 +76,67 @@ export const RUNS_URL = "https://github.com/pulls?q=is%3Apr+involves%3A%40me+sor
 export type Snapshot = { waiting: Waiting; runs: Runs; factory: Factory };
 
 export type Layout = "desktop" | "pager";
+/** The control room's columns: three at 1280px and up, two (tablet widths) below that. */
+export type Columns = "three" | "two";
+
+/**
+ * The control room's grid. Each track is a fixed width or a share of what's
+ * left, never less than `min`. Two columns: Waiting on you with Spend today
+ * under it, then the runs column. Three: Waiting (400px), runs, Spend (320px).
+ */
+export const SHELL = {
+  pad: 28,
+  gap: 20,
+  tracks: {
+    three: [{ part: "waiting", px: 400 }, { part: "runs", fr: 1, min: 0 }, { part: "spend", px: 320 }],
+    two: [{ part: "side", fr: 2, min: 300 }, { part: "runs", fr: 3, min: 0 }],
+  },
+} as const;
+
+type Track = { part: string; px?: number; fr?: number; min?: number };
+
+const trackCss = (t: Track) => (t.px !== undefined ? `${t.px}px` : `minmax(${t.min}px, ${t.fr}fr)`);
+
+/** The grid-template-columns value for `columns`. */
+export function shellTemplate(columns: Columns): string {
+  return (SHELL.tracks[columns] as readonly Track[]).map(trackCss).join(" ");
+}
+
+/** Which columns a viewport `width` px wide gets: "pager" below 760px, as `PAGER_QUERY` and `WIDE_QUERY` say. */
+export function columnsAt(width: number): Columns | "pager" {
+  return width < 760 ? "pager" : width >= 1280 ? "three" : "two";
+}
+
+/**
+ * Where each column's box sits (px from the page's left edge) in a viewport
+ * `width` px wide: fixed tracks first, then the shares of what's left, any
+ * track under its minimum held at the minimum and the rest re-shared.
+ */
+export function shellBoxes(columns: Columns, width: number): Record<string, { left: number; right: number }> {
+  const tracks = SHELL.tracks[columns] as readonly Track[];
+  const sizes = new Map<Track, number>();
+  let free = width - 2 * SHELL.pad - (tracks.length - 1) * SHELL.gap;
+  for (const t of tracks) if (t.px !== undefined) (sizes.set(t, t.px), (free -= t.px));
+  let flex = tracks.filter((t) => t.px === undefined);
+  for (;;) {
+    const total = flex.reduce((n, t) => n + t.fr!, 0);
+    const held = flex.filter((t) => (free * t.fr!) / total < t.min!);
+    if (held.length === 0) {
+      for (const t of flex) sizes.set(t, (free * t.fr!) / total);
+      break;
+    }
+    for (const t of held) (sizes.set(t, t.min!), (free -= t.min!));
+    flex = flex.filter((t) => !held.includes(t));
+    if (flex.length === 0) break;
+  }
+  const boxes: Record<string, { left: number; right: number }> = {};
+  let x = SHELL.pad;
+  for (const t of tracks) {
+    boxes[t.part] = { left: x, right: x + sizes.get(t)! };
+    x += sizes.get(t)! + SHELL.gap;
+  }
+  return boxes;
+}
 
 // ---- Styling ---------------------------------------------------------------
 
@@ -127,7 +190,8 @@ function header(s: Snapshot | null, feed: FeedState, layout: Layout): HTMLElemen
   const head = css(el("header", { class: "oc-header" }, name), {
     display: "flex",
     "align-items": "center",
-    gap: pager ? "10px" : "16px",
+    "flex-wrap": pager ? "nowrap" : "wrap",
+    gap: pager ? "10px" : "8px 16px",
     padding: pager ? "18px 16px 14px" : "16px 28px",
     "border-bottom": "1px solid var(--seam)",
     "box-shadow": "0 1px 0 rgba(255,255,255,.05)",
@@ -529,6 +593,7 @@ function spendSection(s: Snapshot, feed: FeedState, now: number): HTMLElement {
   const lost = feed.state === "lost";
   const view = spendView(s.factory, now);
   const gauge = degraded(spendGauge(view), lost);
+  // The component's own 300px is for the preview; here the gauge fills its column and its face scales with it.
   css(gauge, { width: "auto" });
 
   const costs = costView(s.runs, s.factory);
@@ -734,10 +799,16 @@ function waitingForFeed(feed: FeedState): HTMLElement {
   return css(el("p", { class: "oc-alarm__meta", attrs: { "data-part": "connecting" } }, text), { padding: "24px 28px", margin: "0" });
 }
 
-/** The control room: header, banner row, then Waiting on you (400px), the runs column (fluid: Now, Next, Runs) and Spend today (320px). */
-export function renderDesktop(s: Snapshot | null, feed: FeedState, now: number, stops: StopView = feedStops): HTMLElement {
+/**
+ * The control room: header, banner row, then the columns. At 1280px and up:
+ * Waiting on you (400px), the runs column (fluid: Now, Next, Runs) and Spend
+ * today (320px). Below that, down to the pager: Waiting on you with Spend today
+ * under it, and the runs column beside them.
+ */
+export function renderDesktop(s: Snapshot | null, feed: FeedState, now: number, stops: StopView = feedStops, columns: Columns = "three"): HTMLElement {
   const root = page(header(s, feed, "desktop"), bannerRow(s, feed, "desktop"));
   root.setAttribute("data-layout", "desktop");
+  root.setAttribute("data-columns", columns);
   if (s === null) {
     append(root, waitingForFeed(feed));
     return root;
@@ -747,18 +818,23 @@ export function renderDesktop(s: Snapshot | null, feed: FeedState, now: number, 
     el("div", { attrs: { "data-part": "runs-column" } }, nowSection(s, feed, now, "desktop"), nextSection(s, feed, "desktop"), runsSection(s, feed, now, stops)),
     { display: "flex", "flex-direction": "column", gap: "20px", "min-width": "0" },
   );
-  const columns = css(
-    el("div", {}, waitingSection(s, feed, now, "desktop"), runsColumn, spendSection(s, feed, now)),
-    {
+  const waiting = waitingSection(s, feed, now, "desktop");
+  const spend = spendSection(s, feed, now);
+  const children =
+    columns === "three"
+      ? [waiting, runsColumn, spend]
+      : [css(el("div", { attrs: { "data-part": "side-column" } }, waiting, spend), { display: "flex", "flex-direction": "column", gap: "20px", "min-width": "0" }), runsColumn];
+  append(
+    root,
+    css(el("div", { attrs: { "data-part": "columns" } }, ...children), {
       flex: "1",
-      padding: "20px 28px",
+      padding: `20px ${SHELL.pad}px`,
       display: "grid",
-      "grid-template-columns": "400px minmax(0, 1fr) 320px",
-      gap: "20px",
+      "grid-template-columns": shellTemplate(columns),
+      gap: `${SHELL.gap}px`,
       "align-items": "start",
-    },
+    }),
   );
-  append(root, columns);
   return root;
 }
 
@@ -1082,7 +1158,9 @@ export function startApp(options: AppOptions): App {
   const { root } = options;
   const now = options.now ?? (() => Date.now());
   const fetchFn = options.fetch;
-  const media = (options.matchMedia ?? ((q: string) => window.matchMedia(q)))(PAGER_QUERY);
+  const matchMedia = options.matchMedia ?? ((q: string) => window.matchMedia(q));
+  const media = matchMedia(PAGER_QUERY);
+  const wideMedia = matchMedia(WIDE_QUERY);
 
   const startedAt = now();
   let snapshot: Snapshot | null = null;
@@ -1097,6 +1175,7 @@ export function startApp(options: AppOptions): App {
   let adoptions = 0;
 
   const layout = (): Layout => (media.matches ? "pager" : "desktop");
+  const columns = (): Columns => (wideMedia.matches ? "three" : "two");
 
   const stops = createStopController({
     root,
@@ -1130,7 +1209,7 @@ export function startApp(options: AppOptions): App {
   function render(force = false): void {
     const t = now();
     const f = feed();
-    const key = JSON.stringify([layout(), f.state, Math.floor(t / MINUTE), dataVersion]);
+    const key = JSON.stringify([layout(), columns(), f.state, Math.floor(t / MINUTE), dataVersion]);
     if (!force && key === renderedKey) {
       if (f.state === "lost") {
         const chip = root.querySelector(".oc-header .oc-feed");
@@ -1143,7 +1222,7 @@ export function startApp(options: AppOptions): App {
     const focusables = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)];
     const focused = focusables.indexOf(document.activeElement as HTMLElement);
 
-    const view = layout() === "pager" ? renderPager(snapshot, f, t, stops.view) : renderDesktop(snapshot, f, t, stops.view);
+    const view = layout() === "pager" ? renderPager(snapshot, f, t, stops.view) : renderDesktop(snapshot, f, t, stops.view, columns());
     if (layout() === "desktop") wireHoverCards(view);
     root.replaceChildren(view);
     renderedKey = key;
@@ -1181,9 +1260,11 @@ export function startApp(options: AppOptions): App {
   const ticker = setInterval(() => {
     if (!stopped) render();
   }, TICK_MS);
-  media.addEventListener?.("change", () => {
-    if (!stopped) render(true);
-  });
+  for (const m of [media, wideMedia]) {
+    m.addEventListener?.("change", () => {
+      if (!stopped) render(true);
+    });
+  }
 
   render(true);
   loop();
