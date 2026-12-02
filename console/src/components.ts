@@ -344,6 +344,36 @@ export function parseTierLine(line: string | null): { tier: number | null; reaso
   return { tier: Number(m[1]), reason: m[2]?.trim() || null };
 }
 
+/**
+ * One plain sentence from a reason or question: no Markdown, no leading
+ * punctuation, and with cutAtColon, no detail after a colon (file lists live behind the Files
+ * link). Null when nothing is left.
+ */
+export function plainReason(text: string | null | undefined, cutAtColon = false): string | null {
+  if (!text) return null;
+  // Code spans are lifted out first so bold/underscore passes can't touch globs or dunder names.
+  const spans: string[] = [];
+  let t = text
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/`([^`]*)`/g, (_m, code: string) => `\u0000${spans.push(code) - 1}\u0000`)
+    // Markdown pairs only: **bold**, __bold__. Lone * _ ~ stay (globs, identifiers, paths).
+    .replace(/(^|[\s(])\*\*([^*\s](?:[^*]*[^*\s])?)\*\*(?=[\s).,;:!?]|$)/g, "$1$2")
+    .replace(/(^|\s)__([^_]+)__(?=\s|$)/g, "$1$2")
+    .replace(/`/g, "")
+    .replace(/^[\s:;,]+/, "");
+  if (cutAtColon) {
+    const colon = t.search(/:(\s|$)/);
+    if (colon > 0) t = t.slice(0, colon);
+    const open = t.lastIndexOf("(");
+    if (open >= 0 && open > t.lastIndexOf(")")) t = t.slice(0, open);
+  }
+  const startsInCode = t.startsWith("\u0000");
+  t = t.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => spans[Number(i)] ?? "");
+  t = t.replace(/\s+/g, " ").trim().replace(/[\s:;,]+$/, "");
+  if (!t) return null;
+  return startsInCode ? t : t[0]!.toUpperCase() + t.slice(1);
+}
+
 function card(
   edge: "blocked" | "approval" | "alert",
   density: Density,
@@ -380,9 +410,12 @@ export function alarmCard(c: WaitingCard, options: AlarmOptions): HTMLElement {
       const { item } = c;
       return card("blocked", density, {
         head: [tag("BLOCKED", "caution"), kindLabel("needs your answer"), ageLabel(c.since, now)],
-        title: [item.question ?? item.issue.title],
+        title: [plainReason(item.question) ?? item.issue.title],
         meta: [el("b", {}, issueRef(item.repo, item.issue.number)), ` ${dot([item.issue.title, item.issue.area])}`],
-        actions: [linkOut("Reply in GitHub", item.replyUrl ?? item.pr?.url ?? item.issue.url)],
+        actions: [
+          linkOut("Reply in GitHub", item.replyUrl ?? item.issue.url),
+          el("span", { class: "oc-alarm__hint" }, "Reply on the issue to answer"),
+        ],
       });
     }
     case "approval": {
@@ -392,13 +425,7 @@ export function alarmCard(c: WaitingCard, options: AlarmOptions): HTMLElement {
       return card("approval", density, {
         head: [tag(tier === null ? "TIER" : `TIER ${tier}`, "tier"), kindLabel("approval in GitHub"), ageLabel(c.since, now)],
         title: [`${issueRef(item.repo, item.issue.number)} ${item.issue.title}`],
-        meta: [
-          dot([
-            reason,
-            pr ? `checks ${pr.checksPassed}/${pr.checksTotal}` : null,
-            pr && pr.tierFiles.length > 0 ? pr.tierFiles.join(", ") : null,
-          ]),
-        ],
+        meta: plainReason(reason, true) ? [plainReason(reason, true)!] : [],
         actions: [
           linkOut("Approve in GitHub", pr?.url),
           density === "full" && pr ? textLink("Files", `${pr.url}/files`) : null,

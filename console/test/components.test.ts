@@ -17,6 +17,7 @@ import {
   logStep,
   logView,
   parseTierLine,
+  plainReason,
   primaryReason,
   queuedHover,
   QUEUE_URL,
@@ -358,10 +359,11 @@ describe("AlarmCard", () => {
     expect(actions.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
       ["Reply in GitHub", "https://github.com/danjamk/reference-build/issues/48#issuecomment-1001"],
     ]);
+    expect(text(node.querySelector(".oc-alarm__hint"))).toBe("Reply on the issue to answer");
     expect(node.querySelector(".oc-key--chip")).toBeNull();
   });
 
-  it("replies on the PR, then the issue, when there's no handoff comment link", () => {
+  it("replies on the issue when there's no handoff comment link", () => {
     const c = cardOf("working", "blocked");
     if (c.kind !== "blocked") throw new Error();
     c.item.replyUrl = null;
@@ -379,13 +381,28 @@ describe("AlarmCard", () => {
     expect(text(node.querySelector(".oc-alarm__kind"))).toBe("approval in GitHub");
     expect(text(node.querySelector(".oc-alarm__age"))).toBe("12m");
     expect(text(node.querySelector(".oc-alarm__title"))).toBe("secure-agent-workflow #47 Add zod for request validation");
-    expect(text(node.querySelector(".oc-alarm__meta"))).toBe("adds a dependency · checks 9/9 · package.json, pnpm-lock.yaml");
+    expect(text(node.querySelector(".oc-alarm__meta"))).toBe("Adds a dependency");
     const links = [...node.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href"), a.className]);
     expect(links).toEqual([
       ["Approve in GitHub", "https://github.com/danjamk/secure-agent-workflow/pull/55", "oc-key oc-key--out"],
       ["Files ↗", "https://github.com/danjamk/secure-agent-workflow/pull/55/files", ""],
     ]);
     expect(node.querySelector("button")).toBeNull();
+  });
+
+  it("renders one plain reason line: no backticks, no duplicate paths, no leading colon", () => {
+    const a = cardOf("working", "approval");
+    if (a.kind !== "approval") throw new Error();
+    a.item.pr!.tierLine = "2, because it touches always-review paths: `package.json`, `pnpm-lock.yaml`";
+    const node = alarmCard(a, { now: NOW });
+    expect(text(node.querySelector(".oc-alarm__meta"))).toBe("Touches always-review paths");
+    expect(node.textContent).not.toMatch(/`|package\.json/);
+    const b = cardOf("working", "blocked");
+    if (b.kind !== "blocked") throw new Error();
+    b.item.question = ": **Use** `/health`?";
+    expect(text(alarmCard(b, { now: NOW }).querySelector(".oc-alarm__title"))).toBe("Use /health?");
+    const f = alarmCard(cardOf("working", "failed"), { now: NOW });
+    expect(f.textContent).not.toMatch(/`|^:/);
   });
 
   it("drops Files at compact density, as on the pager", () => {
@@ -653,5 +670,33 @@ describe("Stop", () => {
     expect(stopAnnouncement(42, { kind: "holding", progress: 0.5 })).toBeNull();
     expect(stopAnnouncement(42, { kind: "stopping" })).toBe("Stopping run 42");
     expect(stopAnnouncement(42, { kind: "stopped" })).toBe("Run 42 stopped");
+  });
+});
+
+describe("plainReason", () => {
+  it("keeps questions whole, colons included", () => {
+    expect(plainReason("Which port should I use: 8080 or 9090?")).toBe("Which port should I use: 8080 or 9090?");
+    expect(plainReason("Note: the deploy failed. Retry or roll back?")).toBe("Note: the deploy failed. Retry or roll back?");
+  });
+  it("keeps globs, identifiers and dotted paths", () => {
+    expect(plainReason("changes gate/**")).toBe("Changes gate/**");
+    expect(plainReason("touches .github/workflows/*")).toBe("Touches .github/workflows/*");
+    expect(plainReason("renames `user_id` in ~/.config")).toBe("Renames user_id in ~/.config");
+    expect(plainReason("Should I change gate/** or deploy/**?")).toBe("Should I change gate/** or deploy/**?");
+    expect(plainReason(".github/x is changed")).toBe(".github/x is changed");
+  });
+  it("strips Markdown pairs and leading punctuation", () => {
+    expect(plainReason(": **Bold** [link](http://x)")).toBe("Bold link");
+  });
+  it("keeps code spans, leading # and dashes, and balanced parentheses", () => {
+    expect(plainReason("Should I exclude `**/dist/**`?")).toBe("Should I exclude **/dist/**?");
+    expect(plainReason("Edit `__init__` or main?")).toBe("Edit __init__ or main?");
+    expect(plainReason("#48 or #49?")).toBe("#48 or #49?");
+    expect(plainReason("--force or not?")).toBe("--force or not?");
+    expect(plainReason("`a/b.ts` changed")).toBe("a/b.ts changed");
+    expect(plainReason("Touches paths (a, b: c)", true)).toBe("Touches paths");
+  });
+  it("cuts a reason's file list at the colon", () => {
+    expect(plainReason("Touches always-review paths: `a/b`, `c/d`", true)).toBe("Touches always-review paths");
   });
 });
