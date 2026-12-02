@@ -29,7 +29,8 @@ const TEXT = 4.5;
 const UI = 3;
 
 /** Grounds text sits on: both stops of every gradient, and the flat wells. */
-const GROUNDS = ["chassis-top", "chassis-bottom", "panel-top", "panel-bottom", "well", "well-top", "key-top", "key-bottom"];
+const GROUNDS = ["chassis-top", "chassis-bottom", "panel-top", "panel-bottom", "well", "well-top"];
+const KEYS = ["key-top", "key-bottom"];
 const STATE_TEXT = ["running", "waiting", "blocked", "approval", "failed", "merged"];
 
 type Pair = { fg: string; bg: string; min: number };
@@ -37,6 +38,9 @@ const pairs: Pair[] = [
   ...["text-1", "text-2", "text-3", ...STATE_TEXT].flatMap((fg) => GROUNDS.map((bg) => ({ fg, bg, min: TEXT }))),
   // The stopped colour is a UI part: the strike-through and the token outline.
   ...GROUNDS.map((bg) => ({ fg: "stopped", bg, min: UI })),
+  // Keys carry only text-1 (label) and text-2 (the out-link arrow), per components.css.
+  // The dimmer text and state colours are never set on a key, so they aren't checked there.
+  ...["text-1", "text-2"].flatMap((fg) => KEYS.map((bg) => ({ fg, bg, min: TEXT }))),
   // Dark text on lit lamps, tags and tokens; light text on the lit keys.
   ...["caution-top", "caution-bottom", "blocked"].map((bg) => ({ fg: "on-caution", bg, min: TEXT })),
   ...["warning-top", "warning-bottom", "failed"].map((bg) => ({ fg: "on-warning", bg, min: TEXT })),
@@ -44,36 +48,6 @@ const pairs: Pair[] = [
   ...["stop-top", "stop-bottom"].map((bg) => ({ fg: "on-stop", bg, min: TEXT })),
   ...["signal-top", "signal-bottom"].map((bg) => ({ fg: "text-bright", bg, min: TEXT })),
 ];
-
-/**
- * Pairs below AA today. Raising them means changing tokens.css, which needs the
- * operator's go-ahead (#151). Each one the token change fixes comes out of this
- * list, and the test below fails until it does.
- */
-const KNOWN_BELOW_AA = new Set<string>(
-  [
-    ...["chassis-top", "chassis-bottom", "panel-top", "panel-bottom", "well-top", "key-top", "key-bottom"].map((bg) => `text-3 on ${bg}`),
-    ...["chassis-top", "panel-top", "panel-bottom", "key-top", "key-bottom"].map((bg) => `stopped on ${bg}`),
-    "waiting on key-top",
-    "running on key-top",
-    "running on key-bottom",
-    "failed on key-top",
-    "failed on key-bottom",
-    "on-stop on stop-top",
-    "text-bright on signal-top",
-  ],
-);
-
-function split(id: string): [string, string] {
-  const [fg, bg] = id.split(" on ") as [string, string];
-  return [fg, bg];
-}
-function ratioOf(id: string): number {
-  return ratio(...split(id));
-}
-function minOf(id: string): number {
-  return pairs.find((p) => `${p.fg} on ${p.bg}` === id)!.min;
-}
 
 describe("contrast", () => {
   it("reads every token it needs", () => {
@@ -85,19 +59,14 @@ describe("contrast", () => {
 
   it("matches the WCAG reference ratios", () => {
     expect(ratio("text-1", "chassis-bottom")).toBeCloseTo(15.4, 1);
-    expect(ratio("text-3", "panel-top")).toBeCloseTo(3.67, 2);
+    expect(ratio("text-3", "panel-top")).toBeCloseTo(4.79, 2);
   });
 
-  it("meets AA for every pair, except the ones listed as known", () => {
+  it("meets AA for every pair", () => {
     const failing = pairs
       .map((p) => ({ id: `${p.fg} on ${p.bg}`, r: ratio(p.fg, p.bg), min: p.min }))
-      .filter((p) => p.r < p.min && !KNOWN_BELOW_AA.has(p.id))
+      .filter((p) => p.r < p.min)
       .map((p) => `${p.id}: ${p.r.toFixed(2)} < ${p.min}`);
     expect(failing).toEqual([]);
-  });
-
-  it("drops a pair from the known list once it passes", () => {
-    const fixed = [...KNOWN_BELOW_AA].filter((id) => ratioOf(id) >= minOf(id));
-    expect(fixed).toEqual([]);
   });
 });
