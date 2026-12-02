@@ -34,7 +34,7 @@ Empty state: a well with a check glyph, "Line running normally", and one line of
 
 Built from existing parts: `oc-panel`, `StatusGlyph`, `IssueToken` (with its hover card on desktop) and the quiet `oc-tag`. They have no screen in the approved artboards.
 
-**Now** sits at the top of the runs column on desktop and first on the pager. One row per running run, longest-running first: state, issue, source (combined feed only), title, profile and model, elapsed, cost so far. On the pager a row wraps to two lines. Read-only: Stop stays on the run's row under Runs. With nothing running it reads "Nothing running", and one line per pause (`factory.pause`, or each paused source's `pause` on a combined feed): "Queue paused for spend", "acme paused by @danjamk: Rotating the agent token".
+**Now** sits at the top of the runs column on desktop and first on the pager. One row per running run, longest-running first: state, issue, source (combined feed only), title, profile and model, elapsed, cost so far. On the pager a row wraps to two lines. Read-only: Stop stays on the run's row under Runs. With nothing running it reads "Nothing running", and one line per pause (`factory.pause`, or each paused source's `pause` on a combined feed): "Queue paused for spend", "source-c paused by @danjamk: Rotating the agent token".
 
 **Next** is `factory.queue` in the feed's order: issue, source, title and the first wait reason in words ("waiting for #158", "area:provision held by #158", "no free run slot", "daily spend cap", "queue paused"), with "+ N more" when the feed gave more. The issue token's hover card lists them all. The first 8 show; the rest link out as "N more queued". Empty: "Nothing queued."
 

@@ -12,8 +12,8 @@ All times are on 2026-11-24, UTC. In every file, the runs' costs sum to `spend.t
 | `paused-operator.json` | A local host's snapshot feed (ADR-012): `source` and `host` set, `stopAvailable: false`, paused by the operator with a note, three queued issues with their reasons |
 | `stopping.json` | The operator held Stop on #42: requested and token revoked, the sandbox not yet torn down |
 | `stopped.json` | #42 stopped, every stop step done, its slot free |
-| `combined-running.json` | A combined feed (ADR-013) with sources `butterfly`, `factory` and `acme`: #42 (`factory`) and #50 (`butterfly`) running, and a queue with every wait reason kind, each entry tagged with its source |
-| `combined-paused-source.json` | The combined feed with `acme` paused by the operator and nothing running; the queue is `acme`'s, each entry waiting on the pause |
+| `combined-running.json` | A combined feed (ADR-013) with sources `source-b`, `factory` and `source-c`: #42 (`factory`) and #50 (`source-b`) running, and a queue with every wait reason kind, each entry tagged with its source |
+| `combined-paused-source.json` | The combined feed with `source-c` paused by the operator and nothing running; the queue is `source-c`'s, each entry waiting on the pause |
 | `idle-empty-queue.json` | A single-source feed with nothing running and an empty queue |
 
-Names in them are illustrative. `reference-build` stands for the reference build's repo, and `factory` on `devbox` for a local host's source.
+Names in them are placeholders: `source-b` and `source-c` stand for two other hosts' sources on a combined feed. `reference-build` stands for the reference build's repo, and `factory` on `devbox` for a local host's source.

@@ -577,7 +577,7 @@ function nextRow(entry: ReturnType<typeof nextView>[number], layout: Layout): HT
   const { item } = entry;
   const token = pagerLayout
     ? issueToken(item.issue, "queued")
-    : css(issueTokenWithHover(queuedHover(item)), { "justify-self": "start" });
+    : css(issueTokenWithHover(queuedHover(item), { badge: false }), { "justify-self": "start" });
   const title = css(el("span", { attrs: { title: item.issue.title, "data-part": "title" } }, item.issue.title), {
     "font-size": pagerLayout ? "14px" : "13px",
     color: "var(--text-2)",

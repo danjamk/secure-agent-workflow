@@ -618,7 +618,7 @@ for (const layout of ["desktop", "pager"] as const) {
       // 14:02 to 14:20:05 on the fixture's clock.
       expect(compact(q(r42, '[data-part="elapsed"]'))).toBe("18m");
       expect(compact(q(r42, '[data-part="cost"]'))).toBe("$7.18");
-      expect(compact(rs[1]!)).toContain("butterfly");
+      expect(compact(rs[1]!)).toContain("source-b");
       expect(compact(rs[1]!)).toContain("running");
     });
 
@@ -644,8 +644,10 @@ for (const layout of ["desktop", "pager"] as const) {
         "queue paused",
         "waiting on the vendor sandbox",
       ]);
-      expect(rs.map((r) => compact(q(r, '[data-part="source"]')))).toEqual(["factory", "factory", "butterfly", "acme", "acme", "butterfly"]);
+      expect(rs.map((r) => compact(q(r, '[data-part="source"]')))).toEqual(["factory", "factory", "source-b", "source-c", "source-c", "source-b"]);
       expect(compact(rs[0]!)).toContain("Gate dispatch on the run profile");
+      // The row words its own first reason: no second, differently ordered badge.
+      expect(rs.every((r) => r.querySelector(".oc-reason") === null)).toBe(true);
       expect(compact(q(page, '[data-part="next-count"]'))).toBe("6");
     });
 
@@ -654,7 +656,7 @@ for (const layout of ["desktop", "pager"] as const) {
       expect(nowRows(page)).toHaveLength(0);
       expect(compact(q(page, '[data-part="now-empty"]'))).toBe("Nothing running");
       expect(rows(page, '[data-part="now-pause"]').map((n) => compact(n))).toEqual([
-        "acme paused by @danjamk: Rotating the agent token",
+        "source-c paused by @danjamk: Rotating the agent token",
       ]);
     });
 

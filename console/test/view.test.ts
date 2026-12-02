@@ -423,7 +423,7 @@ describe("now", () => {
     const { runs, factory } = fixture("combined-paused-source");
     const view = nowView(runs, factory);
     expect(view.running).toEqual([]);
-    expect(view.pauses.map((p) => p.source)).toEqual(["acme"]);
+    expect(view.pauses.map((p) => p.source)).toEqual(["source-c"]);
   });
 
   it("has no pause note while dispatching", () => {

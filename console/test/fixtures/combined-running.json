@@ -44,7 +44,7 @@
         "stoppedBy": null,
         "stoppedAt": null,
         "stopSteps": [],
-        "source": "butterfly"
+        "source": "source-b"
       },
       {
         "id": "secure-agent-workflow-42-1402",
@@ -212,7 +212,7 @@
           "title": "Add the export endpoint",
           "url": "https://github.com/danjamk/reference-build/issues/51"
         },
-        "source": "butterfly",
+        "source": "source-b",
         "reasons": [
           {
             "kind": "slot",
@@ -227,7 +227,7 @@
           "title": "Dark mode tokens",
           "url": "https://github.com/danjamk/agent-testbed/issues/52"
         },
-        "source": "acme",
+        "source": "source-c",
         "reasons": [
           {
             "kind": "spend",
@@ -242,7 +242,7 @@
           "title": "Card spacing",
           "url": "https://github.com/danjamk/agent-testbed/issues/53"
         },
-        "source": "acme",
+        "source": "source-c",
         "reasons": [
           {
             "kind": "paused",
@@ -257,7 +257,7 @@
           "title": "Wait for the vendor sandbox",
           "url": "https://github.com/danjamk/reference-build/issues/54"
         },
-        "source": "butterfly",
+        "source": "source-b",
         "reasons": [
           {
             "kind": "other",
@@ -273,7 +273,7 @@
     },
     "sources": [
       {
-        "source": "butterfly",
+        "source": "source-b",
         "host": "klondike",
         "generatedAt": "2026-11-24T14:20:00Z",
         "stale": false,
@@ -317,7 +317,7 @@
         }
       },
       {
-        "source": "acme",
+        "source": "source-c",
         "host": "klondike",
         "generatedAt": "2026-11-24T14:20:00Z",
         "stale": false,

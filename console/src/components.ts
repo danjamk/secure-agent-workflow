@@ -289,14 +289,15 @@ export function issueHoverCard(h: HoverIssue, options: { id?: string; open?: boo
 
 /**
  * A token with its hover card in `oc-tokenwrap`, plus the primary wait reason
- * badge for a queued or waiting issue.
+ * badge for a queued or waiting issue (`badge: false` leaves it off, for a row
+ * that words its own reason).
  */
-export function issueTokenWithHover(h: HoverIssue, options: { open?: boolean } = {}): HTMLElement {
+export function issueTokenWithHover(h: HoverIssue, options: { open?: boolean; badge?: boolean } = {}): HTMLElement {
   const card = issueHoverCard(h, options);
   const token = issueToken(h, h.state);
   token.setAttribute("aria-describedby", card.id);
   const waiting = h.state === "queued" || h.state === "waiting";
-  const reason = waiting ? primaryReason(h.reasons) : null;
+  const reason = waiting && options.badge !== false ? primaryReason(h.reasons) : null;
   const wrap = el("span", { class: "oc-tokenwrap" }, token, card);
   return reason ? el("span", {}, wrap, " ", reasonBadge(reason)) : wrap;
 }
