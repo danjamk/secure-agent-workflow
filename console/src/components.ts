@@ -119,7 +119,11 @@ export function textLink(
 ): HTMLAnchorElement | null {
   const safe = options.log ? logHref(href) : githubHref(href);
   if (safe === null) return null;
-  return el("a", { attrs: { href: safe, ...OUT_ATTRS } }, `${label} ↗`);
+  const a = el("a", { attrs: { href: safe, ...OUT_ATTRS } }, `${label} ↗`);
+  // Without this the browser's default link blue lands on the navy ground (#151).
+  // Underline and weight mark it as a link; colour is not the only cue.
+  style(a, { color: "var(--text-1)", "font-weight": "500", "text-decoration": "underline", "text-underline-offset": "2px" });
+  return a;
 }
 
 /** An in-console key: secondary, or the one primary key on a view. Never approve or merge. */
