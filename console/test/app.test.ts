@@ -777,6 +777,26 @@ for (const layout of ["desktop", "pager"] as const) {
       });
     });
 
+    it(`${layout === "pager" ? "has no" : "has"} issue hover cards on Now and Next rows (desktop only, spec 0002)`, () => {
+      const { page } = render("combined-running");
+      for (const r of [...nowRows(page), ...nextRows(page)]) {
+        expect(r.querySelector(".oc-tokenwrap") !== null).toBe(layout === "desktop");
+      }
+    });
+
+    it("keeps a source named other apart from entries with no source", () => {
+      const s = fixture("combined-running");
+      const [a, b] = [s.factory.queue[0]!, s.factory.queue[2]!];
+      s.factory.queue = [
+        { ...a, source: "other" },
+        { ...b, repo: "unlisted-repo", source: undefined },
+      ];
+      const { feed, now } = live(s);
+      const page = layout === "desktop" ? renderDesktop(s, feed, now) : renderPager(s, feed, now);
+      document.body.replaceChildren(page);
+      expect(rows(page, '[data-part="source-head"]').map(compact)).toEqual(["other · 1", "No source · 1"]);
+    });
+
     it("puts the meta line under the title, with one identifier and the reason in plain words", () => {
       const { page } = render("combined-running");
       for (const r of [...nowRows(page), ...nextRows(page)]) {
@@ -848,7 +868,7 @@ describe("the runs table's titles and headers (#154)", () => {
     const { page } = desktop("working");
     const headers = [...page.querySelectorAll<HTMLElement>('[data-section="runs"] [role="columnheader"]')];
     const label = (h: HTMLElement) => text(h.querySelector(".oc-hint") ?? h);
-    expect(headers.map(label).slice(0, 4)).toEqual(["State", "Issue", "API cost", "Links"]);
+    expect(headers.map(label).slice(0, 4)).toEqual(["State", "Run", "API cost", "Links"]);
     for (const h of headers) {
       expect(h.style.getPropertyValue("overflow")).toBe("hidden");
       expect(h.style.getPropertyValue("text-transform")).toBe("none");

@@ -580,7 +580,7 @@ export function runsSection(s: Snapshot, feed: FeedState, now: number, stops: St
     position: "relative",
     "overflow-x": "auto",
   });
-  const caps = ["State", "Issue", "API cost", "Links", ""].map((t, i) => {
+  const caps = ["State", "Run", "API cost", "Links", ""].map((t, i) => {
     const c = css(sentenceCase(el("span", { class: "oc-cap", attrs: { role: "columnheader" } }, t === "API cost" ? apiEquivalentCap(t, { edge: "right" }) : t)), {
       "min-width": "0",
       overflow: "hidden",
@@ -671,7 +671,7 @@ function nowRow(s: Snapshot, run: Run, feed: FeedState, now: number, layout: Lay
   const asOf = lost && feed.lastFreshAt !== null ? feed.lastFreshAt : now;
   const pagerLayout = layout === "pager";
   const glyph = statusGlyph(run.state, lost ? "running?" : run.state);
-  const identifier = issueLinkWithHover(runHover(run, asOf, waitReasons(s, run)));
+  const identifier = pagerLayout ? issueLink(run.issue, run.repo) : issueLinkWithHover(runHover(run, asOf, waitReasons(s, run)));
   const title = rowTitle(run.issue.title, "var(--text-1)", pagerLayout);
   const meta = metaLine(
     identifier,
@@ -725,7 +725,8 @@ function nextRow(entry: NextEntry, layout: Layout): HTMLElement {
   const reasonLine = entry.reason === null ? null : `${entry.reason}${entry.more > 0 ? ` · +${entry.more} more` : ""}`;
   const reason = reasonLine ? metaPart("reason", reasonLine) : null;
   if (reason) reason.setAttribute("title", item.reasons.map((r) => r.detail).join("; "));
-  const meta = metaLine(issueLinkWithHover(queuedHover(item)), [reason], pagerLayout);
+  const identifier = pagerLayout ? issueLink(item.issue, item.repo) : issueLinkWithHover(queuedHover(item));
+  const meta = metaLine(identifier, [reason], pagerLayout);
   return css(el("div", { attrs: { "data-queued": `${item.repo}#${item.issue.number}` } }, rowBody(title, meta)), {
     ...ROW,
     display: "flex",
@@ -737,7 +738,7 @@ function nextRow(entry: NextEntry, layout: Layout): HTMLElement {
 /** A source's header row on a combined feed: "factory · 4". */
 function sourceHead(group: NextGroup): HTMLElement {
   return css(
-    el("div", { attrs: { "data-part": "source-head", "data-source": group.source ?? "" } }, css(el("span", {}, group.source ?? ""), { color: "var(--text-1)", "font-weight": "500" }), ` · ${group.total}`),
+    el("div", { attrs: { "data-part": "source-head", "data-source": group.source ?? "", role: "heading", "aria-level": "3" } }, css(el("span", {}, group.source ?? ""), { color: "var(--text-1)", "font-weight": "500" }), ` · ${group.total}`),
     { padding: "12px 14px 0", "font-size": "12px", color: "var(--text-2)" },
   );
 }
@@ -1212,7 +1213,7 @@ export function startApp(options: AppOptions): App {
     const focused = focusables.indexOf(document.activeElement as HTMLElement);
 
     const view = layout() === "pager" ? renderPager(snapshot, f, t, stops.view) : renderDesktop(snapshot, f, t, stops.view, columns());
-    // The pager has no issue hover cards, but its API-equivalent captions open theirs the same way.
+    // The pager has no issue hover cards (desktop only), but its API-equivalent captions open theirs the same way.
     wireHoverCards(view);
     root.replaceChildren(view, ...(version === null ? [] : [versionFooter(version)]));
     renderedKey = key;

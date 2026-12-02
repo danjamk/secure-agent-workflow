@@ -231,22 +231,29 @@ export type NextGroup = {
   hidden: number;
 };
 
+/** The header of the group of entries that name no source on a combined feed. */
+export const NO_SOURCE = "No source";
+
 /**
  * Next grouped by source in the order each source first appears, at most
  * `perSource` entries each. A feed whose entries name no source is one flat
  * group of `flatCap` entries; on a combined feed an entry with no source goes
- * under "other".
+ * in its own group, `NO_SOURCE`, even beside a source named "other".
  */
 export function nextGroups(entries: NextEntry[], perSource: number, flatCap: number): NextGroup[] {
   if (entries.every((e) => e.source === null)) {
     return entries.length === 0 ? [] : [{ source: null, total: entries.length, shown: entries.slice(0, flatCap), hidden: Math.max(0, entries.length - flatCap) }];
   }
-  const bySource = new Map<string, NextEntry[]>();
+  // Keyed by the source, or null for entries with none, so a source really named "other" stays its own group.
+  const bySource = new Map<string | null, NextEntry[]>();
   for (const e of entries) {
-    const key = e.source ?? "other";
-    bySource.set(key, [...(bySource.get(key) ?? []), e]);
+    bySource.set(e.source, [...(bySource.get(e.source) ?? []), e]);
   }
-  return [...bySource].map(([source, list]) => ({
+  const unsourced = bySource.get(null);
+  bySource.delete(null);
+  const groups = [...bySource].map(([source, list]) => ({ source: source as string, list }));
+  if (unsourced) groups.push({ source: NO_SOURCE, list: unsourced });
+  return groups.map(({ source, list }) => ({
     source,
     total: list.length,
     shown: list.slice(0, perSource),
