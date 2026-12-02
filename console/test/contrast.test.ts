@@ -28,8 +28,8 @@ function ratio(fg: string, bg: string): number {
 const TEXT = 4.5;
 const UI = 3;
 
-/** Grounds text sits on: both stops of every gradient, and the flat wells. */
-const GROUNDS = ["chassis-top", "chassis-bottom", "panel-top", "panel-bottom", "well", "well-top"];
+/** Grounds text sits on: both stops of every gradient, the flat wells, the bezel and the redacted track. */
+const GROUNDS = ["chassis-top", "chassis-bottom", "panel-top", "panel-bottom", "well", "well-top", "seam", "dial-track"];
 const KEYS = ["key-top", "key-bottom"];
 const STATE_TEXT = ["running", "waiting", "blocked", "approval", "failed", "merged"];
 

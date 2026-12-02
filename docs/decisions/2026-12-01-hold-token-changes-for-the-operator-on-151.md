@@ -6,3 +6,5 @@
 - **Decided by:** Claude
 - **Approved by:** None
 - **Evidence:** Issue #151, `console/test/contrast.test.ts`
+
+Superseded by `2026-12-01-raise-four-tokens-to-aa-and-scope-key-pairs.md`: the operator then allowed the token changes on #151.
