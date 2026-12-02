@@ -572,6 +572,13 @@ describe("FeedStatus", () => {
     expect(connecting.className).toBe("oc-feed");
     expect(connecting.textContent).toBe("connecting");
   });
+
+  it("is focusable in every state, so a redraw keeps focus on it", () => {
+    const live = feedStatus(feedState({ now: NOW + 1000, startedAt: NOW - 60_000, lastSuccessAt: NOW, generatedAt: [generated] }));
+    const lost = feedStatus(feedState({ now: NOW + 31_000, startedAt: NOW, lastSuccessAt: null, generatedAt: [] }));
+    const connecting = feedStatus(feedState({ now: NOW + 1000, startedAt: NOW, lastSuccessAt: null, generatedAt: [] }));
+    for (const chip of [live, lost, connecting]) expect(chip.getAttribute("tabindex")).toBe("0");
+  });
 });
 
 // ---- LogStep ---------------------------------------------------------------

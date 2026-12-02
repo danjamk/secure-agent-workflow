@@ -165,6 +165,12 @@ describe("dial face", () => {
 });
 
 describe("runway face", () => {
+  it("labels the hour ticks in local time, as the crossing is", () => {
+    const labels = [...runwayFace(working()).querySelectorAll("text")].map((t) => t.textContent);
+    expect(labels).toContain("6 PM");
+    expect(labels).not.toContain("18");
+  });
+
   it("working: today's line, the dashed projection, the cone, the bands and the crossing at 1:36 PM CST", () => {
     const face = runwayFace(working());
     expect(face.getAttribute("aria-label")).toBe("Spend $41.20 of $75 limit; projected to reach the limit at 1:36 PM CST");

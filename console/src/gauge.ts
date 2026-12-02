@@ -283,6 +283,11 @@ export function runwayLabel(view: SpendView): string {
   }
 }
 
+/** An axis tick in the browser's time zone, on the hour: "6 PM". The day runs reset to reset, so it needn't start at local midnight. */
+function hourTick(at: number): string {
+  return clock(at).replace(/:\d{2}\s/, " ").replace(/\s[A-Z]{2,5}$/, "");
+}
+
 /** The Runway face: today 00 to 24, the bands, today's line, the projection and its cone, and the crossing. */
 export function runwayFace(view: SpendView): SVGElement {
   const start = Date.parse(view.resetsAt) - DAY;
@@ -309,7 +314,7 @@ export function runwayFace(view: SpendView): SVGElement {
     append(
       face,
       svg("line", { x1: n(hx), y1: Y1, x2: n(hx), y2: Y1 + 4, stroke: token("text-3") }),
-      label(hx, 212, String(hour).padStart(2, "0"), LABEL_9, token("text-3")),
+      label(hx, 212, hourTick(start + hour * HOUR), LABEL_9, token("text-3")),
     );
   }
 

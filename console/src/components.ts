@@ -574,24 +574,24 @@ export function sinceClock(ms: number): string {
  */
 export function feedStatus(feed: FeedState, options: { clock?: boolean } = {}): HTMLElement {
   const dotEl = el("span", { class: "oc-feed__dot" });
+  // Focusable in every state, so a redraw that restores focus by position stays on the chip.
+  // The UTC time is on hover and focus.
+  const focusable = options.clock === false ? null : "0";
+  const fresh = "lastFreshAt" in feed && feed.lastFreshAt !== null ? utcTitle(feed.lastFreshAt) : null;
   switch (feed.state) {
     case "live":
       return el(
         "span",
-        {
-          class: "oc-feed",
-          attrs: { role: "status", title: options.clock === false ? null : utcTitle(feed.lastFreshAt), tabindex: options.clock === false ? null : "0" },
-        },
+        { class: "oc-feed", attrs: { role: "status", title: options.clock === false ? null : fresh, tabindex: focusable } },
         dotEl,
         options.clock === false ? "live" : `live · ${clock(feed.lastFreshAt)}`,
       );
-      // The UTC time is on hover and focus.
     case "connecting":
-      return el("span", { class: "oc-feed", attrs: { role: "status" } }, "connecting");
+      return el("span", { class: "oc-feed", attrs: { role: "status", tabindex: focusable } }, "connecting");
     case "lost":
       return el(
         "span",
-        { class: "oc-feed oc-feed--lost", attrs: { role: "status" } },
+        { class: "oc-feed oc-feed--lost", attrs: { role: "status", title: fresh, tabindex: focusable } },
         dotEl,
         "FEED LOST ",
         el("b", {}, feed.sinceMs === null ? "--:--" : sinceClock(feed.sinceMs)),
