@@ -14,6 +14,7 @@
  * Run data reaches the page only through `el()`. Nothing approves or merges:
  * every action except Stop is a link out to GitHub.
  */
+import { runsChart } from "./chart.js";
 import { getFactory, getRuns, getWaiting, type Factory, type Fetch, type Run, type Runs, type Waiting } from "./api.js";
 import {
   alarmCard,
@@ -577,7 +578,7 @@ export function runsSection(s: Snapshot, feed: FeedState, now: number, stops: St
   }
   rest.push(el("span", { class: "oc-alarm__meta" }, runsSummary(runs)));
 
-  return section("oc-runs-h", "runs", head, degraded(panel, lost), ...rest);
+  return section("oc-runs-h", "runs", head, degraded(runsChart(s.runs, now), lost), degraded(panel, lost), ...rest);
 }
 
 const COST_ZONE: Partial<Record<Run["state"], BulletZone>> = {
