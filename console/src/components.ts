@@ -10,7 +10,7 @@
  * the console's CSP blocks. Nothing here approves or merges: approve, reply and
  * every other action except Stop are links out to GitHub.
  */
-import type { Factory, Run, RunState, WaitingItem, WaitReasonKind } from "./api.js";
+import type { Factory, Pause, Run, RunState, WaitingItem, WaitReasonKind } from "./api.js";
 import { append, el, githubHref, logHref, OUT_ATTRS, svg, type Child } from "./dom.js";
 import {
   API_EQUIVALENT_NOTE,
@@ -466,9 +466,10 @@ function card(
 }
 
 /** First line of a waiting card: the repo and the PR, or the issue when there's no PR yet. */
-function whereLine(item: { repo: string; issue: { number: number }; pr: { number: number } | null }): HTMLElement {
+function whereLine(item: { source?: string; repo: string; issue: { number: number }; pr: { number: number } | null }): HTMLElement {
   const what = item.pr ? `PR #${item.pr.number}` : `issue #${item.issue.number}, no PR yet`;
-  const line = el("span", { class: "oc-alarm__where" }, `${repoLabel(item.repo)} · ${what}`);
+  // On a combined feed the source comes first: the same repo may be worked from two hosts.
+  const line = el("span", { class: "oc-alarm__where" }, `${item.source === undefined ? "" : `${item.source} · `}${repoLabel(item.repo)} · ${what}`);
   style(line, { display: "block", "font-weight": "600" });
   return line;
 }
@@ -824,6 +825,90 @@ export function stopControl(issue: number, state: StopState, options: { large?: 
 /** What a live region announces on each change; nothing for idle and holding. */
 export function stopAnnouncement(issue: number, state: StopState): string | null {
   return state.kind === "stopping" ? `Stopping run ${issue}` : state.kind === "stopped" ? `Run ${issue} stopped` : null;
+}
+
+// ---- Pause and Resume (ADR-013) --------------------------------------------
+
+export type QueueKind = "pause" | "resume";
+
+export type QueueControlState =
+  | { kind: "idle" }
+  /** `progress` 0 to 1 of the hold, the same 1.5 s as Stop. */
+  | { kind: "holding"; progress: number }
+  /** The request is sent or accepted; the feed hasn't shown the change yet. */
+  | { kind: "busy" }
+  /** The hold can't be started now; `why` says so. */
+  | { kind: "blocked"; why: string };
+
+/**
+ * Pause's and Resume's button: Stop's pill and ring, with a pause or play mark
+ * in the ring. Visual only: controls.ts wires the hold and the routes. `name`
+ * is what the button acts on, for screen readers: the source, or "the queue".
+ */
+export function queueControl(action: QueueKind, name: string, state: QueueControlState, options: { large?: boolean } = {}): HTMLButtonElement {
+  const progress = state.kind === "idle" || state.kind === "blocked" ? 0 : state.kind === "holding" ? Math.min(1, Math.max(0, state.progress)) : 1;
+  const percent = Math.round(progress * 100);
+  const mark =
+    action === "pause"
+      ? [svg("rect", { class: "glyph", x: 5.5, y: 5.5, width: 2.5, height: 7 }), svg("rect", { class: "glyph", x: 10, y: 5.5, width: 2.5, height: 7 })]
+      : [svg("path", { class: "glyph", d: "M6.5 5 13 9 6.5 13z" })];
+  const ring = svg(
+    "svg",
+    { class: "oc-stop__ring", viewBox: "0 0 18 18", "aria-hidden": "true" },
+    svg("circle", { class: "track", cx: 9, cy: 9, r: 7 }),
+    svg("circle", { class: "fill", cx: 9, cy: 9, r: 7, "stroke-dasharray": `${Math.round(RING * progress * 10) / 10} ${RING}` }),
+    ...mark,
+  );
+  const verb = action === "pause" ? "pause" : "resume";
+  const busyLabel = action === "pause" ? "Pausing…" : "Resuming…";
+  const label =
+    state.kind === "holding" ? `Keep holding · ${percent}%` : state.kind === "busy" ? busyLabel : `Hold to ${verb}`;
+  const aria =
+    state.kind === "holding"
+      ? `Keep holding to ${verb} ${name}, ${percent}%`
+      : state.kind === "busy"
+        ? `${busyLabel.slice(0, -1)} ${name}`
+        : state.kind === "blocked"
+          ? `Hold to ${verb} ${name}. Not available: ${state.why}`
+          : `Hold to ${verb} ${name}`;
+  const busy = state.kind === "busy";
+  return el(
+    "button",
+    {
+      class: `oc-stop${busy ? " oc-stop--stopping" : ""}${options.large ? " oc-stop--lg" : ""}`,
+      attrs: {
+        type: "button",
+        "aria-label": aria,
+        "aria-busy": busy ? "true" : null,
+        "data-state": state.kind,
+        "data-queue-action": action,
+        title: state.kind === "blocked" ? state.why : null,
+        disabled: busy || state.kind === "blocked",
+      },
+    },
+    ring,
+    label,
+  );
+}
+
+/**
+ * The pause a source is under, in an alarm card's block: why, who set it and
+ * since when. Resume sits under it, so a pause someone set for a reason is
+ * never cleared blind. `now` makes the age.
+ */
+export function pauseBlock(pause: NonNullable<Pause>, options: { now: number; density?: Density }): HTMLElement {
+  const by = pause.by === null ? null : `@${pause.by}`;
+  const what =
+    pause.reason === "spend" ? "Paused for spend" : pause.reason === "usage_limit" ? "Paused at the usage limit" : `Paused by ${by ?? "the operator"}`;
+  const until = pause.until === null ? "until resumed" : `until ${clock(pause.until)}`;
+  const block = card("blocked", options.density ?? "compact", {
+    head: [tag("PAUSED", "caution"), kindLabel(pause.reason === "operator" ? "by the operator" : pause.reason.replace("_", " ")), ageLabel(pause.since, options.now)],
+    title: [pause.note ?? what],
+    meta: [dot([pause.note === null ? null : what, `since ${clock(pause.since)}`, until])],
+    actions: [],
+  });
+  block.setAttribute("data-part", "pause-block");
+  return block;
 }
 
 // ---- API-equivalent label --------------------------------------------------

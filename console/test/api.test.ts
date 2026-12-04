@@ -47,6 +47,8 @@ describe("the fixtures", () => {
     expect(Object.keys(fixtures).sort()).toEqual([
       "combined-paused-source",
       "combined-running",
+      "combined-two-sources",
+      "controls-single-source",
       "healthy",
       "idle-empty-queue",
       "paused-operator",

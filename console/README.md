@@ -69,6 +69,13 @@ Not yet checked: whether the token arrives as the header or only as the cookie. 
 
 Stop is the console's only action (ADR-010), and it appears only when `api/factory` says `stopAvailable` is true, so a snapshot feed shows none. The operator holds it for 1.5 seconds, by pointer or by holding Space or Enter. Releasing early, leaving the button or hiding the page sends nothing. A completed hold sends one `POST api/runs/<repo>/<issue>/stop` with `Content-Type: application/json` and the body `{}`, then reads `api/runs` every 2 seconds, showing each stop step, until the run reads stopped, with who stopped it and when. A failed request shows its error and leaves the run running. While the feed is lost Stop still sends, and says it confirms when the feed returns. Each state is announced through an `aria-live` region. The code is `src/stop.ts`; `test/stop.test.ts` has the cases.
 
+
+## Pause and Resume
+
+Pause and Resume are queue actions per source (ADR-013): nothing new starts, or starting resumes, and running work is untouched. They appear only where `api/factory` says `controls.pause` or `controls.resume` is true, so a feed without the routes shows neither. They are Stop's hold: 1.5 seconds, by pointer or Space or Enter, and releasing early, leaving the button or hiding the page sends nothing. A completed hold sends one `POST api/pause` or `api/resume` with `{ source, reason }` (the source is left out when the feed names none), then reads `api/factory` every 2 seconds, showing "Pausing…" or "Resuming…", until that source's `pause` changes, and then "paused by @who" or "resumed". A rejected request shows its error and changes nothing. Resume shows the current pause (reason, who, since when) above the hold, is offered only for the operator's own pause, and waits while that source's feed is stale. The code is `src/controls.ts`; `test/controls.test.ts` has the cases.
+
+On a combined feed each entry in `factory.sources` gets a panel with its own spend, slots, pause and feed-lost state. A stale source is struck through alone, and figures across sources name the source they leave out. Runs and waiting items name their source. A single-source feed with controls gets one small "Queue" panel.
+
 ## Static builds for local hosts
 
 A local host, such as klondike, serves the console as static files next to its snapshot feed (ADR-012). It never builds the console itself: that would run package installs as an admin on a machine where agents run.

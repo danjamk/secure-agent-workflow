@@ -166,6 +166,9 @@ export type Factory = Origin & {
 /** POST api/runs/<repo>/<issue>/stop answers 202 with this. */
 export type StopAccepted = { runId: string; state: "stopping" | "stopped" };
 
+/** POST api/pause and api/resume answer 202 with this (ADR-013). */
+export type QueueAccepted = { requestId: string; state: "pausing" | "resuming" };
+
 // ---- Errors ----------------------------------------------------------------
 
 /**
@@ -401,6 +404,7 @@ export const checkFactory = record<Factory>({
 });
 
 export const checkStopAccepted = record<StopAccepted>({ runId: str, state: oneOf("stopping", "stopped") });
+export const checkQueueAccepted = record<QueueAccepted>({ requestId: str, state: oneOf("pausing", "resuming") });
 
 // ---- Fetching --------------------------------------------------------------
 
@@ -441,6 +445,8 @@ export const routes = {
   runs: (since?: string) => (since === undefined ? "api/runs" : `api/runs?since=${encodeURIComponent(since)}`),
   factory: "api/factory",
   stop: (repo: string, issue: number) => `api/runs/${encodeURIComponent(repo)}/${issue}/stop`,
+  pause: "api/pause",
+  resume: "api/resume",
 } as const;
 
 export function getWaiting(fetchFn: Fetch = defaultFetch): Promise<Waiting> {
@@ -462,5 +468,24 @@ export function stopRun(repo: string, issue: number, fetchFn: Fetch = defaultFet
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: "{}",
+  });
+}
+
+/**
+ * Pause or resume a source's queue (ADR-013): nothing new starts, or starting
+ * resumes; running work is untouched. `source` is required on a combined feed
+ * and left out when the feed names none. Only when `factory.controls` says the
+ * route exists. One request: the caller never retries it.
+ */
+export function setQueue(
+  action: "pause" | "resume",
+  request: { source: string | null; reason: string },
+  fetchFn: Fetch = defaultFetch,
+): Promise<QueueAccepted> {
+  const body = request.source === null ? { reason: request.reason } : { source: request.source, reason: request.reason };
+  return call(fetchFn, routes[action], checkQueueAccepted, 202, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
   });
 }

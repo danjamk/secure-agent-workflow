@@ -14,6 +14,8 @@ All times are on 2026-11-24, UTC. In every file, the runs' costs sum to `spend.t
 | `stopped.json` | #42 stopped, every stop step done, its slot free |
 | `combined-running.json` | A combined feed (ADR-013) with sources `source-b`, `factory` and `source-c`: #42 (`factory`) and #50 (`source-b`) running, and a queue with every wait reason kind, each entry tagged with its source |
 | `combined-paused-source.json` | The combined feed with `source-c` paused by the operator and nothing running; the queue is `source-c`'s, each entry waiting on the pause |
+| `combined-two-sources.json` | A combined feed with two sources (ADR-013): `factory` paused by `danjamk` at 14:05 ("Rotating the agent token"), and `source-b` stale since 14:10. Each has its own spend, slots and `controls`; `source-b` has #50 running |
+| `controls-single-source.json` | `working` as a local host's single-source feed (`source` and `host` set) with `controls` true: the page offers Pause, and Resume once something pauses it |
 | `usage-none.json` | `working` with `usage.lastLimitHit` null: no usage limit hit today (diligence-kit #214 adds `usage` and `spend.shareToday`) |
 | `usage-session-hit.json` | `working` with a session-limit hit at 11:05 that resets at 16:00 |
 | `usage-paused.json` | `working` with the queue paused for `usage_limit` from 14:10 until 16:00, and that hit as the last one |

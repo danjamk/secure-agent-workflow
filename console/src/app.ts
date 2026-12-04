@@ -17,6 +17,7 @@
 import { runsChart } from "./chart.js";
 import { loadVersion, versionFooter, type VersionInfo } from "./version.js";
 import { getFactory, getRuns, getWaiting, type Factory, type Fetch, type Run, type Runs, type Waiting } from "./api.js";
+import { createQueueController, feedQueues, type QueueView } from "./controls.js";
 import {
   alarmCard,
   apiEquivalentCap,
@@ -26,6 +27,7 @@ import {
   issueLink,
   issueLinkWithHover,
   logView,
+  pauseBlock,
   QUEUE_URL,
   queuedHover,
   runHover,
@@ -44,6 +46,7 @@ import { limitUsd, spendGauge, spendStrip } from "./gauge.js";
 import { createStopController, feedStops, type StopView } from "./stop.js";
 import {
   costView,
+  crossSourceNote,
   dayStart,
   duration,
   feedState,
@@ -51,15 +54,20 @@ import {
   nextView,
   type NextEntry,
   nowView,
+  panelFactory,
   pauseText,
+  queueAction,
+  queuePanels,
   runsView,
   shareView,
+  sourceFeed,
   spendView,
   subscriptionView,
   clock,
   waitingView,
   type FeedState,
   type NextGroup,
+  type QueuePanel,
 } from "./view.js";
 
 const SECOND = 1_000;
@@ -234,6 +242,9 @@ function metaLine(identifier: Child, parts: Array<HTMLElement | null>, wrap = fa
 /** A part of a meta line, with a `data-part` so it can be found. */
 const metaPart = (part: string, text: string) => el("span", { attrs: { "data-part": part } }, text);
 
+/** The source a run came from, on a combined feed; null on a single-source one. */
+const sourcePart = (run: Run): HTMLElement | null => (run.source === undefined ? null : metaPart("source", run.source));
+
 /** Title over meta, filling the row. */
 function rowBody(title: HTMLElement, meta: HTMLElement): HTMLElement {
   return css(el("div", { attrs: { "data-part": "body" } }, title, meta), { display: "flex", "flex-direction": "column", gap: "2px", flex: "1", "min-width": "0" });
@@ -284,6 +295,8 @@ function header(s: Snapshot | null, feed: FeedState, layout: Layout): HTMLElemen
       figure("slots", `${s.factory.slots.used}/${s.factory.slots.cap}`, "slots"),
       figure("merged today", String(s.factory.mergedToday), "merged"),
     );
+    const left = crossSourceNote(s.factory);
+    if (left !== null) append(right, css(el("span", { attrs: { "data-part": "cross-note" } }, left), { ...MONO, color: "var(--blocked)" }));
   }
   append(right, feedStatus(feed, { clock: true }));
   if (s) append(right, css(mono(`@${s.factory.operator.login}`, "var(--text-3)"), pager ? { "font-size": "11px" } : {}));
@@ -510,7 +523,7 @@ function runRow(s: Snapshot, run: Run, feed: FeedState, now: number, stops: Stop
     run.state === "stopped" && run.stoppedBy !== null
       ? `@${run.stoppedBy}${run.stoppedAt === null ? "" : ` ${clock(run.stoppedAt)}`}`
       : `${shortProfile(run.profile)} · ${run.model}`;
-  const meta = metaLine(issueLinkWithHover(runHover(run, asOf, waitReasons(s, run))), [elapsed, metaPart("profile", profileText)]);
+  const meta = metaLine(issueLinkWithHover(runHover(run, asOf, waitReasons(s, run))), [sourcePart(run), elapsed, metaPart("profile", profileText)]);
 
   const cost = css(el("span", { attrs: { role: "cell", "data-part": "cost" } }, run.costUsd === null ? "·" : usd(run.costUsd)), {
     ...MONO,
@@ -617,6 +630,12 @@ const COST_ZONE: Partial<Record<Run["state"], BulletZone>> = {
   stopped: "stopped",
 };
 
+/** The line naming a stale source a cross-source figure leaves out, or null. */
+function crossNote(s: Snapshot): HTMLElement | null {
+  const note = crossSourceNote(s.factory);
+  return note === null ? null : css(el("span", { class: "oc-alarm__meta", attrs: { "data-part": "cross-note" } }, note), { color: "var(--blocked)" });
+}
+
 /** Spend today: the gauge, then cost by run today. */
 function spendSection(s: Snapshot, feed: FeedState, now: number): HTMLElement {
   const lost = feed.state === "lost";
@@ -656,7 +675,95 @@ function spendSection(s: Snapshot, feed: FeedState, now: number): HTMLElement {
 
   const subscription = degraded(subscriptionBlock(subscriptionView(s.factory, now)), lost);
   const shares = useBySource(shareView(s.factory));
-  return section("oc-spend-h", "spend", sectionHead("oc-spend-h", "Spend today"), gauge, subscription, shares && degraded(shares, lost), degraded(byRun, lost));
+  return section("oc-spend-h", "spend", sectionHead("oc-spend-h", "Spend today"), crossNote(s), gauge, subscription, shares && degraded(shares, lost), degraded(byRun, lost));
+}
+
+// ---- Sources: one panel each, with Pause and Resume (ADR-013) ----------------
+
+/** The words for a source's queue right now: the feed's pause, or that it dispatches. */
+function queueStatus(panel: QueuePanel, queues: QueueView): string {
+  return queues.status(panel) ?? (panel.pause ? pauseText(panel.pause) : panel.spend.paused ? "paused for spend" : "dispatching");
+}
+
+/**
+ * One source's panel: its name and host, its own feed status, then (on a
+ * combined feed) its spend and slots, what its queue is doing, the pause it is
+ * under and the one hold the feed offers. A stale source is struck and
+ * desaturated alone; the other panels stay live. `full` is false on a
+ * single-source feed, whose spend and slots are already on the page.
+ */
+function sourcePanel(s: Snapshot, panel: QueuePanel, feed: FeedState, now: number, layout: Layout, queues: QueueView, full: boolean): HTMLElement {
+  const pagerLayout = layout === "pager";
+  const own = sourceFeed(feed, panel, now);
+  const lost = own.state === "lost";
+  const name = panel.source ?? "Queue";
+
+  const head = css(
+    el(
+      "div",
+      { attrs: { "data-part": "source-panel-head" } },
+      css(el("h3", { attrs: { "data-part": "source-name" } }, name), { margin: "0", "font-size": "14px", "font-weight": "600", color: "var(--text-1)" }),
+      panel.host === null ? null : mono(panel.host, "var(--text-3)"),
+      css(feedStatus(own, { clock: true }), { "margin-left": "auto" }),
+    ),
+    { display: "flex", "align-items": "center", gap: "8px", "flex-wrap": "wrap" },
+  );
+
+  const body: Child[] = [];
+  if (full) {
+    body.push(spendStrip(spendView(panelFactory(s.factory, panel), now)));
+    const slots = css(mono(`slots ${panel.slots.used}/${panel.slots.cap} · ${panel.queued} queued`), { display: "block" });
+    slots.setAttribute("data-part", "source-slots");
+    body.push(slots);
+  }
+  const status = css(el("div", { attrs: { "data-part": "source-status" } }, queueStatus(panel, queues)), { "font-size": "13px", color: "var(--text-1)" });
+  body.push(status);
+  if (panel.pause) body.push(pauseBlock(panel.pause, { now: lost && own.lastFreshAt !== null ? own.lastFreshAt : now, density: "compact" }));
+
+  const content = degraded(css(el("div", { attrs: { "data-part": "source-body" } }, ...body), { display: "flex", "flex-direction": "column", gap: "10px" }), lost);
+  if (lost) status.setAttribute("title", "Last known: this source's feed is lost");
+
+  const offered = queueAction(panel, lost);
+  const control = queues.control(panel, lost);
+  if (control !== null && pagerLayout) css(control, { height: "44px", "min-height": "44px", "border-radius": "22px" });
+  const error = queues.error(panel);
+  const notes: Child[] = [];
+  if (error !== null) notes.push(stopNote(error, true));
+  else if (offered.blocked !== null) notes.push(stopNote(offered.blocked, false));
+  for (const note of notes) (note as HTMLElement).setAttribute("data-part", "queue-note");
+  const actions = control === null && notes.length === 0 ? null : css(el("div", { attrs: { "data-part": "source-actions" } }, control, ...notes), { display: "flex", "flex-direction": "column", "align-items": "flex-start", gap: "8px" });
+
+  return css(el("article", { class: "oc-panel", attrs: { "data-part": "source-panel", "data-source": panel.source ?? "", "data-feed": own.state, "aria-label": name } }, head, content, actions), {
+    padding: "14px",
+    display: "flex",
+    "flex-direction": "column",
+    gap: "12px",
+    "min-width": "0",
+  });
+}
+
+/**
+ * Sources: a panel per entry in `factory.sources`, each with its own spend,
+ * slots, pause and feed-lost state. A single-source feed that offers Pause or
+ * Resume has one panel, "Queue", with just the status and the hold. Null when
+ * there is nothing to show.
+ */
+export function sourcesSection(s: Snapshot, feed: FeedState, now: number, layout: Layout, queues: QueueView = feedQueues): HTMLElement | null {
+  const panels = queuePanels(s.factory);
+  if (panels.length === 0) return null;
+  const pagerLayout = layout === "pager";
+  const combined = s.factory.sources !== null;
+  const id = `oc-sources-h-${layout}`;
+  const count = mono(String(panels.length), "var(--text-3)");
+  count.setAttribute("data-part", "sources-count");
+  const head = (pagerLayout ? pagerHead : sectionHead)(id, combined ? "Sources" : "Queue", combined ? count : null);
+  const list = css(
+    el("div", { attrs: { "data-part": "sources" } }, ...panels.map((p) => sourcePanel(s, p, feed, now, layout, queues, combined))),
+    pagerLayout
+      ? { display: "flex", "flex-direction": "column", gap: "12px" }
+      : { display: "grid", "grid-template-columns": "repeat(auto-fit, minmax(240px, 1fr))", gap: "12px", "align-items": "start" },
+  );
+  return pagerLayout ? pagerSection(id, "sources", "4px 16px", head, list) : section(id, "sources", head, list);
 }
 
 // ---- Now and Next ----------------------------------------------------------
@@ -676,6 +783,7 @@ function nowRow(s: Snapshot, run: Run, feed: FeedState, now: number, layout: Lay
   const meta = metaLine(
     identifier,
     [
+      sourcePart(run),
       metaPart("profile", `${shortProfile(run.profile)} · ${run.model}`),
       stale(metaPart("elapsed", duration(elapsedMinutes(run, asOf))), lost),
       stale(metaPart("cost", run.costUsd === null ? "·" : usd(run.costUsd)), lost),
@@ -795,7 +903,7 @@ function waitingForFeed(feed: FeedState): HTMLElement {
  * today (320px). Below that, down to the pager: Waiting on you with Spend today
  * under it, and the runs column beside them.
  */
-export function renderDesktop(s: Snapshot | null, feed: FeedState, now: number, stops: StopView = feedStops, columns: Columns = "three"): HTMLElement {
+export function renderDesktop(s: Snapshot | null, feed: FeedState, now: number, stops: StopView = feedStops, columns: Columns = "three", queues: QueueView = feedQueues): HTMLElement {
   const root = page(header(s, feed, "desktop"), bannerRow(s, feed, "desktop"));
   root.setAttribute("data-layout", "desktop");
   root.setAttribute("data-columns", columns);
@@ -805,7 +913,7 @@ export function renderDesktop(s: Snapshot | null, feed: FeedState, now: number, 
   }
   // Now and Next sit at the top of the runs column, above the runs table.
   const runsColumn = css(
-    el("div", { attrs: { "data-part": "runs-column" } }, nowSection(s, feed, now, "desktop"), nextSection(s, feed, "desktop"), runsSection(s, feed, now, stops)),
+    el("div", { attrs: { "data-part": "runs-column" } }, sourcesSection(s, feed, now, "desktop", queues), nowSection(s, feed, now, "desktop"), nextSection(s, feed, "desktop"), runsSection(s, feed, now, stops)),
     { display: "flex", "flex-direction": "column", gap: "20px", "min-width": "0" },
   );
   const waiting = waitingSection(s, feed, now, "desktop");
@@ -963,6 +1071,7 @@ function pagerRunningRow(s: Snapshot, run: Run, feed: FeedState, now: number, st
   const meta = metaLine(
     issueLink(run.issue, run.repo),
     [
+      sourcePart(run),
       stale(metaPart("figures", `${duration(elapsedMinutes(run, asOf))} · ${run.costUsd === null ? "·" : usd(run.costUsd)}`), lost),
       metaPart("profile", pagerProfileLine(run)),
     ],
@@ -993,7 +1102,7 @@ function pagerRow(run: Run, lost: boolean, stops: StopView): HTMLElement {
     stoppedBy ? "stopped-by" : "cost",
     stoppedBy ? `@${run.stoppedBy}${run.stoppedAt === null ? "" : ` ${clock(run.stoppedAt)}`}` : run.costUsd === null ? "·" : usd(run.costUsd),
   );
-  const meta = metaLine(issueLink(run.issue, run.repo), [last], true);
+  const meta = metaLine(issueLink(run.issue, run.repo), [sourcePart(run), last], true);
   const line = css(el("div", {}, statusGlyph(run.state), rowBody(rowTitle(run.issue.title, "var(--text-2)", true), meta)), {
     display: "flex",
     "align-items": "center",
@@ -1037,7 +1146,7 @@ function pagerRuns(s: Snapshot, feed: FeedState, now: number, stops: StopView): 
  * scrolling column with the header, then Waiting on you, Runs and the spend
  * strip stacked. Its own layout, from the same view model as the control room.
  */
-export function renderPager(s: Snapshot | null, feed: FeedState, now: number, stops: StopView = feedStops): HTMLElement {
+export function renderPager(s: Snapshot | null, feed: FeedState, now: number, stops: StopView = feedStops, queues: QueueView = feedQueues): HTMLElement {
   const root = page(header(s, feed, "pager"), pagerNotice(s, feed));
   root.setAttribute("data-layout", "pager");
   css(root, { width: "100%", "max-width": "100%", "overflow-x": "hidden" });
@@ -1052,10 +1161,11 @@ export function renderPager(s: Snapshot | null, feed: FeedState, now: number, st
   append(
     root,
     nowSection(s, feed, now, "pager"),
+    sourcesSection(s, feed, now, "pager", queues),
     pagerWaiting(s, feed, now),
     nextSection(s, feed, "pager"),
     pagerRuns(s, feed, now, stops),
-    pagerSection("oc-spend-h-pager", "spend", "4px 16px 24px", pagerHead("oc-spend-h-pager", "Spend today"), strip, subscription, shares && degraded(shares, lost)),
+    pagerSection("oc-spend-h-pager", "spend", "4px 16px 24px", pagerHead("oc-spend-h-pager", "Spend today"), crossNote(s), strip, subscription, shares && degraded(shares, lost)),
   );
   return root;
 }
@@ -1157,6 +1267,8 @@ export function startApp(options: AppOptions): App {
   let lastBody = "";
   /** Bumped when a stop's poll hands the page newer runs than a refresh in flight may carry. */
   let adoptions = 0;
+  /** The same for the factory, when a pause or resume poll reads it. */
+  let factoryAdoptions = 0;
   let version: VersionInfo | null = null;
 
   const layout = (): Layout => (media.matches ? "pager" : "desktop");
@@ -1172,6 +1284,22 @@ export function startApp(options: AppOptions): App {
       snapshot = { ...snapshot, runs };
       adoptions++;
       lastBody = JSON.stringify([snapshot.waiting, runs, snapshot.factory]);
+      dataVersion++;
+      render();
+    },
+    changed: () => render(true),
+  });
+
+  const queues = createQueueController({
+    root,
+    fetch: fetchFn,
+    find: (source) => (snapshot === null ? undefined : queuePanels(snapshot.factory).find((p) => p.source === source)),
+    lost: () => feed().state === "lost",
+    adopt(factory) {
+      if (snapshot === null) return;
+      snapshot = { ...snapshot, factory };
+      factoryAdoptions++;
+      lastBody = JSON.stringify([snapshot.waiting, snapshot.runs, factory]);
       dataVersion++;
       render();
     },
@@ -1208,11 +1336,11 @@ export function startApp(options: AppOptions): App {
       return;
     }
     // A hold under way keeps its buttons: the page draws again when it ends.
-    if (stops.holding()) return;
+    if (stops.holding() || queues.holding()) return;
     const focusables = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)];
     const focused = focusables.indexOf(document.activeElement as HTMLElement);
 
-    const view = layout() === "pager" ? renderPager(snapshot, f, t, stops.view) : renderDesktop(snapshot, f, t, stops.view, columns());
+    const view = layout() === "pager" ? renderPager(snapshot, f, t, stops.view, queues.view) : renderDesktop(snapshot, f, t, stops.view, columns(), queues.view);
     // The pager has no issue hover cards (desktop only), but its API-equivalent captions open theirs the same way.
     wireHoverCards(view);
     root.replaceChildren(view, ...(version === null ? [] : [versionFooter(version)]));
@@ -1223,11 +1351,14 @@ export function startApp(options: AppOptions): App {
 
   async function refresh(): Promise<void> {
     const adoptedBefore = adoptions;
+    const factoryBefore = factoryAdoptions;
     try {
-      const [waiting, fetchedRuns, factory] = await Promise.all([getWaiting(fetchFn), getRuns(undefined, fetchFn), getFactory(fetchFn)]);
+      const [waiting, fetchedRuns, fetchedFactory] = await Promise.all([getWaiting(fetchFn), getRuns(undefined, fetchFn), getFactory(fetchFn)]);
       if (stopped) return;
       // A stop's poll adopted newer runs while this refresh was in flight: don't put the older ones back.
       const runs = adoptions !== adoptedBefore && snapshot !== null ? snapshot.runs : fetchedRuns;
+      // Likewise a pause or resume poll's factory.
+      const factory = factoryAdoptions !== factoryBefore && snapshot !== null ? snapshot.factory : fetchedFactory;
       lastSuccessAt = now();
       const body = JSON.stringify([waiting, runs, factory]);
       if (body !== lastBody) {
@@ -1236,6 +1367,7 @@ export function startApp(options: AppOptions): App {
         snapshot = { waiting, runs, factory };
       }
       stops.reconcile();
+      queues.reconcile();
     } catch {
       // Keep the last good snapshot. The feed state turns lost after 30 s.
     }
@@ -1271,6 +1403,7 @@ export function startApp(options: AppOptions): App {
     stop() {
       stopped = true;
       stops.destroy();
+      queues.destroy();
       clearInterval(ticker);
       if (refreshTimer !== undefined) clearTimeout(refreshTimer);
     },
