@@ -42,9 +42,13 @@ function net(name: string, mutate: (factory: Json) => void = () => undefined) {
     const target = source === null ? data.factory : data.factory.sources.find((s: Json) => s.source === source);
     target.pause = pause;
   };
+  /** The host stops reporting a source: it leaves the feed. */
+  const drop = (source: string) => {
+    data.factory.sources = data.factory.sources.filter((x: Json) => x.source !== source);
+  };
   const posts = () => calls.filter((c) => c.method === "POST");
   const factoryReads = () => calls.filter((c) => c.method === "GET" && c.url === "api/factory");
-  return { state, calls, fetch, apply, posts, factoryReads };
+  return { state, calls, fetch, apply, drop, posts, factoryReads };
 }
 
 const media = (matches: boolean) => ({ matches, addEventListener: () => undefined });
@@ -361,6 +365,53 @@ describe("a rejected request changes nothing", () => {
     await advance(HOLD_MS);
     expect(n.posts()).toHaveLength(2);
     expect(status(root)).toBe("Pausing…");
+    app.stop();
+  });
+});
+
+describe("what the feed shows decides, not the request", () => {
+  it("does not report resumed when the source drops out of the feed", async () => {
+    const n = net("combined-two-sources");
+    const { root, app } = await boot(n);
+    press(button(root, "resume", "factory")!);
+    await advance(HOLD_MS);
+    n.drop("factory");
+    await advance(POLL_MS * 2);
+    // The pause reads as none only because the source is gone: nothing was confirmed.
+    expect(live()).toBe("Resuming factory");
+    expect(root.querySelector('[data-part="source-panel"][data-source="factory"]')).toBeNull();
+    expect(n.posts()).toHaveLength(1);
+    app.stop();
+  });
+
+  it("clears an error once someone else changes the pause", async () => {
+    const n = net("controls-single-source");
+    n.state.postStatus = 403;
+    const { root, app } = await boot(n);
+    press(button(root, "pause")!);
+    await advance(HOLD_MS);
+    expect(root.querySelector('[data-part="queue-note"]')).not.toBeNull();
+    n.apply(null, PAUSE);
+    await app.refresh();
+    expect(root.querySelector('[data-part="queue-note"]')).toBeNull();
+    expect(status(root)).toMatch(/^paused by @danjamk/);
+    app.stop();
+  });
+
+  it("clears 'resumed' once the pause changes again", async () => {
+    const n = net("controls-single-source", (f) => (f.pause = PAUSE));
+    const { root, app } = await boot(n);
+    press(button(root, "resume")!);
+    await advance(HOLD_MS);
+    n.apply(null, null);
+    await advance(POLL_MS);
+    expect(status(root)).toBe("resumed");
+    n.apply(null, { ...PAUSE, reason: "spend", note: null, by: null });
+    await app.refresh();
+    expect(status(root)).toBe("paused for spend");
+    n.apply(null, null);
+    await app.refresh();
+    expect(status(root)).toBe("dispatching");
     app.stop();
   });
 });

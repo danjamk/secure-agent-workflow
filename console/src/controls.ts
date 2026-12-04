@@ -39,10 +39,10 @@ type Local =
   | { kind: "sending"; action: QueueKind; before: string }
   /** The server accepted it: waiting for `pause` to change. */
   | { kind: "pending"; action: QueueKind; before: string; polls: number }
-  /** The POST failed, or the feed never showed the change: nothing changed. */
-  | { kind: "failed"; action: QueueKind; message: string }
-  /** The feed showed the change. */
-  | { kind: "done"; action: QueueKind };
+  /** The POST failed, or the feed never showed the change: nothing changed. `seen` is the pause then, so a change from elsewhere clears the error. */
+  | { kind: "failed"; action: QueueKind; message: string; seen: string }
+  /** The feed showed the change. `seen` is the pause then. */
+  | { kind: "done"; action: QueueKind; seen: string };
 
 /** One source's key. A single-source feed has no source: "". */
 export const queueKey = (source: string | null): string => source ?? "";
@@ -59,7 +59,9 @@ export type QueueView = {
   status(panel: QueuePanel): string | null;
 };
 
-const signature = (factory: Factory, source: string | null): string => JSON.stringify(pauseOf(factory, source));
+/** The source's pause as text, to see it change; null when a combined feed has no such source. */
+const signature = (factory: Factory, source: string | null): string | null =>
+  factory.sources !== null && !factory.sources.some((s) => s.source === source) ? null : JSON.stringify(pauseOf(factory, source));
 
 function failure(action: QueueKind, error: unknown): string {
   const what = action === "pause" ? "Pause" : "Resume";
@@ -284,7 +286,7 @@ export function createQueueController(options: QueueOptions): QueueController {
       if (!(error instanceof ApiError && error.status === 202)) {
         // The feed already ended this request while it was out: leave it ended.
         if (destroyed || locals.get(key)?.kind !== "sending") return;
-        locals.set(key, { kind: "failed", action, message: failure(action, error) });
+        locals.set(key, { kind: "failed", action, message: failure(action, error), seen: JSON.stringify(options.find(source)?.pause ?? null) });
         announce(`${action === "pause" ? "Pause" : "Resume"} failed for ${nameOf(source)}. Nothing changed`);
         options.changed();
         return;
@@ -304,22 +306,31 @@ export function createQueueController(options: QueueOptions): QueueController {
   async function poll(source: string | null): Promise<void> {
     const key = queueKey(source);
     polls.delete(key);
+    let factory: Factory | null = null;
     try {
-      const factory = await getFactory(options.fetch);
-      const local = locals.get(key);
-      if (destroyed || local?.kind !== "pending") return;
-      options.adopt(factory);
-      if (signature(factory, source) !== local.before) return finish(source, local.action);
+      factory = await getFactory(options.fetch);
     } catch {
       // The feed may be lost. The request keeps asking until MAX_POLLS.
-      if (destroyed) return;
     }
     const local = locals.get(key);
-    if (local?.kind !== "pending") return;
-    local.polls++;
-    if (local.polls >= MAX_POLLS) {
-      const what = local.action === "pause" ? "Pause" : "Resume";
-      locals.set(key, { kind: "failed", action: local.action, message: `${what} was accepted, but the feed hasn't shown the change yet. Check the host.` });
+    if (destroyed || local?.kind !== "pending") return;
+    if (factory !== null) {
+      options.adopt(factory);
+      // A source missing from the feed says nothing about its pause.
+      const now = signature(factory, source);
+      if (now !== null && now !== local.before) return finish(source, local.action);
+    }
+    const waiting = locals.get(key);
+    if (waiting?.kind !== "pending") return;
+    waiting.polls++;
+    if (waiting.polls >= MAX_POLLS) {
+      const what = waiting.action === "pause" ? "Pause" : "Resume";
+      locals.set(key, {
+        kind: "failed",
+        action: waiting.action,
+        message: `${what} was accepted, but the feed hasn't shown the change yet. Check the host.`,
+        seen: JSON.stringify(options.find(source)?.pause ?? null),
+      });
       options.changed();
       return;
     }
@@ -332,8 +343,8 @@ export function createQueueController(options: QueueOptions): QueueController {
     const timer = polls.get(key);
     if (timer !== undefined) clearTimeout(timer);
     polls.delete(key);
-    locals.set(key, { kind: "done", action });
     const pause = options.find(source)?.pause ?? null;
+    locals.set(key, { kind: "done", action, seen: JSON.stringify(pause) });
     announce(pause === null ? `${nameOf(source)} resumed` : `${nameOf(source)} ${pauseText(pause)}`);
     options.changed();
   }
@@ -395,18 +406,23 @@ export function createQueueController(options: QueueOptions): QueueController {
     holding: () => hold !== null,
     reconcile() {
       for (const [key, local] of [...locals]) {
-        if (local.kind !== "pending") continue;
+        if (local.kind === "holding" || local.kind === "sending") continue;
         const source = key === "" ? null : key;
         const panel = options.find(source);
-        // The source left the feed, or its pause is no longer what it was when the request was accepted.
-        if (!panel || JSON.stringify(panel.pause) !== local.before) {
-          if (!panel) {
+        const now = panel === undefined ? null : JSON.stringify(panel.pause);
+        if (local.kind === "pending") {
+          if (panel === undefined) {
+            // The source left the feed: there is nothing left to confirm.
             const timer = polls.get(key);
             if (timer !== undefined) clearTimeout(timer);
             polls.delete(key);
             locals.delete(key);
             options.changed();
-          } else finish(source, local.action);
+          } else if (now !== local.before) finish(source, local.action);
+        } else if (panel === undefined || now !== local.seen) {
+          // An error or an outcome that no longer describes the source: someone else changed it.
+          locals.delete(key);
+          options.changed();
         }
       }
     },

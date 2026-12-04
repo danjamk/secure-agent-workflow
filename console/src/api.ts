@@ -474,7 +474,7 @@ export function stopRun(repo: string, issue: number, fetchFn: Fetch = defaultFet
 /**
  * Pause or resume a source's queue (ADR-013): nothing new starts, or starting
  * resumes; running work is untouched. `source` is required on a combined feed
- * and left out on a single-source one. Only when `factory.controls` says the
+ * and left out when the feed names none. Only when `factory.controls` says the
  * route exists. One request: the caller never retries it.
  */
 export function setQueue(
