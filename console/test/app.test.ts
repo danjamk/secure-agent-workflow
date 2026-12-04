@@ -32,6 +32,8 @@ const NAMES = [
   "combined-running",
   "idle-empty-queue",
   "combined-paused-source",
+  "combined-two-sources",
+  "controls-single-source",
   "usage-none",
   "usage-session-hit",
   "usage-paused",
@@ -637,7 +639,8 @@ for (const layout of ["desktop", "pager"] as const) {
       expect(compact(q(page, '[data-part="now-count"]'))).toBe("2");
       const r42 = rs[0]!;
       expect(compact(q(r42, ".oc-issue"))).toBe("secure-agent-workflow #42");
-      expect(q(r42, '[data-part="source"]')).toBeNull();
+      // A combined feed names each run's source on its meta line.
+      expect(compact(q(r42, '[data-part="source"]'))).toBe("factory");
       expect(compact(r42)).toContain("Snapshot the run profile at dispatch");
       expect(compact(q(r42, '[data-part="profile"]'))).toMatch(/^standard-med · \S+/);
       // 14:02 to 14:20:05 on the fixture's clock.
@@ -824,16 +827,17 @@ for (const layout of ["desktop", "pager"] as const) {
 }
 
 describe("where Now and Next sit", () => {
-  it("puts them at the top of the runs column on the control room", () => {
+  it("puts Sources, then them, at the top of the runs column on the control room", () => {
     const { page } = desktop("combined-running");
     const column = q(page, '[data-part="runs-column"]')!;
-    expect([...column.children].map((c) => (c as HTMLElement).dataset.section)).toEqual(["now", "next", "runs"]);
+    expect([...column.children].map((c) => (c as HTMLElement).dataset.section)).toEqual(["sources", "now", "next", "runs"]);
   });
 
-  it("orders the pager: Now, Waiting on you, Next, Runs, Spend today", () => {
+  it("orders the pager: Now, Sources, Waiting on you, Next, Runs, Spend today", () => {
     const { page } = pager("combined-running");
     expect([...page.querySelectorAll<HTMLElement>("[data-section]")].map((n) => n.dataset.section)).toEqual([
       "now",
+      "sources",
       "waiting",
       "next",
       "runs",

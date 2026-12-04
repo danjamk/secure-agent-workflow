@@ -7,7 +7,7 @@
  * per UTC day (ADR-005). Every forecast runs to `spend.resetsAt`, never to the
  * viewer's local midnight, and every clock time here is UTC.
  */
-import type { Factory, Pause, Run, Runs, WaitReasonKind, Waiting, WaitingItem } from "./api.js";
+import type { Controls, Factory, Pause, Run, Runs, SourceSummary, WaitReasonKind, Waiting, WaitingItem } from "./api.js";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -540,4 +540,88 @@ export function shareView(factory: Factory): ShareSegment[] {
     .map((s, i) => ({ s, i }))
     .sort((a, b) => b.s.share - a.s.share || a.i - b.i)
     .map(({ s }) => ({ source: s.source, share: s.share / total, percent: Math.round((s.share / total) * 100) }));
+}
+
+// ---- Sources, Pause and Resume (ADR-013) -----------------------------------
+
+/**
+ * One queue the console can show and pause: a source on a combined feed, or
+ * the single-source feed's own queue (`source` null) when it offers controls.
+ */
+export type QueuePanel = Omit<SourceSummary, "source" | "stale" | "controls"> & {
+  source: string | null;
+  stale: boolean;
+  controls: Controls;
+};
+
+/**
+ * A panel per entry in `factory.sources`, in the feed's order, each with its
+ * own spend, slots, pause and `stale`. A single-source feed has one, only when
+ * it offers Pause or Resume: without controls there is nothing to show beyond
+ * what the page already does.
+ */
+export function queuePanels(factory: Factory): QueuePanel[] {
+  if (factory.sources !== null) return factory.sources;
+  if (!factory.controls.pause && !factory.controls.resume) return [];
+  const { source, host, generatedAt, pause, spend, slots, queued, controls } = factory;
+  return [{ source, host, generatedAt, stale: false, pause, spend: { todayUsd: spend.todayUsd, limitUsd: spend.limitUsd, paused: spend.paused, resetsAt: spend.resetsAt }, slots, queued, controls }];
+}
+
+/** The panel's figures as a factory, so the spend view and gauge draw them. No hourly series, so no burn rate. */
+export function panelFactory(factory: Factory, panel: QueuePanel): Factory {
+  return {
+    ...factory,
+    generatedAt: panel.generatedAt,
+    pause: panel.pause,
+    spend: { todayUsd: panel.spend.todayUsd, limitUsd: panel.spend.limitUsd, paused: panel.spend.paused, resetsAt: panel.spend.resetsAt, hourly: null },
+    slots: panel.slots,
+    queued: panel.queued,
+  };
+}
+
+/**
+ * One source's feed state. The page's own state wins when it is lost: nothing
+ * arrives at all. Otherwise only this source's `stale` flag makes it lost, so a
+ * stale source never marks another one stale.
+ */
+export function sourceFeed(feed: FeedState, panel: Pick<QueuePanel, "stale" | "generatedAt">, now: number): FeedState {
+  if (feed.state === "lost" || !panel.stale) return feed;
+  const at = Date.parse(panel.generatedAt);
+  return { state: "lost", why: "stale", lastFreshAt: at, sinceMs: Math.max(0, now - at) };
+}
+
+/** The sources a combined feed marks stale, by name. */
+export function staleSources(factory: Factory): string[] {
+  return (factory.sources ?? []).filter((s) => s.stale).map((s) => s.source);
+}
+
+/** What a figure that spans sources leaves out: "Leaves out source-c (feed lost)", or null. */
+export function crossSourceNote(factory: Factory): string | null {
+  const stale = staleSources(factory);
+  return stale.length === 0 ? null : `Leaves out ${stale.join(", ")} (feed lost)`;
+}
+
+/** The pause as `source` has it: that source's on a combined feed, the factory's otherwise. */
+export function pauseOf(factory: Factory, source: string | null): Pause {
+  if (factory.sources === null) return factory.pause;
+  return factory.sources.find((s) => s.source === source)?.pause ?? null;
+}
+
+export type QueueAction = {
+  /** Which hold the panel offers, or null: a pause set for spend or a usage limit isn't the operator's to clear. */
+  kind: "pause" | "resume" | null;
+  /** Why the offered hold can't be pressed now, or null. */
+  blocked: string | null;
+};
+
+/**
+ * Pause while the queue runs, Resume while the operator's own pause holds it,
+ * and only when the feed says the route exists. Resume clears a pause the
+ * console may be showing out of date, so it waits while this source's data
+ * (or the page's) is stale; Pause is idempotent, so it never does.
+ */
+export function queueAction(panel: QueuePanel, lost: boolean): QueueAction {
+  if (panel.pause === null) return { kind: panel.controls.pause ? "pause" : null, blocked: null };
+  if (panel.pause.reason !== "operator" || !panel.controls.resume) return { kind: null, blocked: null };
+  return { kind: "resume", blocked: lost || panel.stale ? "Resume waits for a fresh feed" : null };
 }
