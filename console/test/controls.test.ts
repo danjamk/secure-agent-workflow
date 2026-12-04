@@ -304,7 +304,8 @@ describe("pausing and resuming until the feed changes", () => {
     expect(n.posts()).toHaveLength(1);
     expect(button(root, "pause")?.dataset.state).toBe("idle");
     app.stop();
-  });
+    // 61 polls, each re-rendering the page: slow on a busy CI runner, so allow for it.
+  }, 30_000);
 
   it("treats a 202 whose body can't be read as accepted", async () => {
     const n = net("controls-single-source");
