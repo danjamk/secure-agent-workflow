@@ -21,6 +21,15 @@ export type Origin = { source: string | null; host: string | null };
 
 export type WaitingKind = "blocked" | "approval" | "failed";
 
+/**
+ * What the operator does about a waiting item (Phase 2, plan C-1). On the wire it's
+ * the item's `action` when that is a string; see `WaitingItem.actionKind`.
+ */
+export type ActionKind = "merge" | "answer" | "hands_on" | "unstick" | "deploy" | "plan";
+
+/** Lines to run by hand, as `account` on `host`. The console copies them and never runs them. */
+export type WaitingCommand = { account: string; host: string; lines: string[] };
+
 export type WaitingItem = {
   source?: string; // combined feed only (ADR-013)
   kind: WaitingKind;
@@ -42,8 +51,20 @@ export type WaitingItem = {
   profile: string | null; // failed
   runs: number | null; // failed
   costUsd: number | null; // failed
-  /** What the operator does next (diligence-kit 216). Absent on an older feed. */
+  /**
+   * What the operator does next (diligence-kit 216): the primary button's verb and
+   * the line above it. Absent on an older feed, or when `action` is a string.
+   */
   action?: { verb: string; text: string; then?: string };
+  /**
+   * The Phase 2 action type. The plan's `action` is a string (`"merge"`), while
+   * diligence-kit 216's is an object, and both arrive under the same key. A string
+   * lands here; an object stays in `action`. A string this console doesn't know
+   * reads as absent. Use `actionOf` (view model) to get a value whatever the feed sent.
+   */
+  actionKind?: ActionKind;
+  /** hands_on and deploy: what to run, and where. Absent on an older feed, or when null. */
+  command?: WaitingCommand;
   /** Position in the operator's order, lowest first. Absent on an older feed. */
   priority?: number;
 };
@@ -115,6 +136,31 @@ export type WaitReasonKind = "blocker" | "area_lock" | "slot" | "spend" | "pause
 /** `check` is optional: a feed older than ADR-013's addition has no such route, which reads as false. */
 export type Controls = { pause: boolean; resume: boolean; check?: boolean };
 
+/** The rolling last 24 hours, not the spend day (diligence-kit K-3). */
+export type Last24h = { merged: number; runsFinished: number; sentBack: number; failed: number; costUsd: number };
+
+/** One scope chip: a name and the repos it covers, in chip order. Combined feed only. */
+export type Project = { key: string; label: string; repos: string[] };
+
+export type DeployState = "current" | "ready" | "deploying" | "rolled_back" | "failed";
+
+/** One installable component and where it stands (danjamk/devbox#95). Versions are commit SHAs. */
+export type DeployComponent = {
+  key: string;
+  label: string;
+  source: string | null;
+  running: string | null;
+  ready: string | null;
+  state: DeployState;
+  step: string | null;
+  at: string | null;
+  by: string | null;
+  note: string | null;
+};
+
+/** `available` false: the feed has a deployer but this operator can't use it. */
+export type Deploy = { components: DeployComponent[]; available: boolean };
+
 export type SourceSummary = {
   source: string;
   host: string | null;
@@ -125,6 +171,8 @@ export type SourceSummary = {
   slots: { used: number; cap: number };
   queued: number;
   controls: Controls;
+  /** Phase 2: this source's own last 24 hours. Absent on an older feed. */
+  last24h?: Last24h;
 };
 
 /** GET api/factory */
@@ -162,6 +210,14 @@ export type Factory = Origin & {
   controls: Controls;
   /** Combined feed only, else null: one summary per source, never summed. */
   sources: SourceSummary[] | null;
+  /** Phase 2. The last 24 hours; on a combined feed the sum across sources. Absent on an older feed. */
+  last24h?: Last24h;
+  /** Phase 2. Scope chips, in order. Combined feed only; absent otherwise. */
+  projects?: Project[];
+  /** Phase 2. The running dispatcher's build, such as a short commit SHA. Absent on an older feed. */
+  version?: string;
+  /** Phase 2. Push-button deploys (danjamk/devbox#95). Absent when the feed has no deployer. */
+  deploy?: Deploy;
 };
 
 /** POST api/runs/<repo>/<issue>/stop answers 202 with this. */
@@ -272,7 +328,10 @@ const issueLink = record<Factory["queue"][number]["issue"]>({ number: int, title
 const slots = record<Factory["slots"]>({ used: int, cap: int });
 const controls = record<Controls>({ pause: bool, resume: bool, check: optional(bool) });
 
-const waitingItem = record<WaitingItem>({
+const actionKind = oneOf("merge", "answer", "hands_on", "unstick", "deploy", "plan");
+const waitingCommand = record<WaitingCommand>({ account: str, host: str, lines: list(str) });
+
+const waitingFields = record<WaitingItem>({
   source: optional(str),
   kind: oneOf("blocked", "approval", "failed"),
   repo: str,
@@ -297,7 +356,16 @@ const waitingItem = record<WaitingItem>({
   costUsd: nullable(num),
   action: tolerant(record<NonNullable<WaitingItem["action"]>>({ verb: str, text: str, then: tolerant(str) })),
   priority: tolerant(int),
+  actionKind: () => undefined, // read from `action` below
+  command: tolerant(waitingCommand),
 });
+
+/** `action` is an object on one feed and a string on another: each fills its own field. */
+const waitingItem: Check<WaitingItem> = (v, p) => {
+  const item = waitingFields(v, p);
+  const kind = tolerant(actionKind)((v as Record<string, unknown>).action, p ? `${p}.action` : "action");
+  return kind === undefined ? item : { ...item, actionKind: kind };
+};
 
 export const checkWaiting = record<Waiting>({
   ...origin,
@@ -354,6 +422,30 @@ const usage = record<Usage>({
   lastLimitHit: nullable(record<LimitHit>({ window: str, at: time, resetsAt: nullable(time) })),
 });
 
+const last24h = tolerant(record<Last24h>({ merged: int, runsFinished: int, sentBack: int, failed: int, costUsd: num }));
+
+const project = record<Project>({ key: str, label: str, repos: list(str) });
+
+const deploy = tolerant(
+  record<Deploy>({
+    components: list(
+      record<DeployComponent>({
+        key: str,
+        label: str,
+        source: nullable(str),
+        running: nullable(str),
+        ready: nullable(str),
+        state: oneOf("current", "ready", "deploying", "rolled_back", "failed"),
+        step: nullable(str),
+        at: nullable(time),
+        by: nullable(str),
+        note: nullable(str),
+      }),
+    ),
+    available: bool,
+  }),
+);
+
 const daySpend = { todayUsd: num, limitUsd: num, paused: bool, resetsAt: time };
 
 export const checkFactory = record<Factory>({
@@ -399,9 +491,14 @@ export const checkFactory = record<Factory>({
         slots,
         queued: int,
         controls,
+        last24h,
       }),
     ),
   ),
+  last24h,
+  projects: tolerant(list(project)),
+  version: tolerant((v, p) => (typeof v === "string" && v.trim() !== "" ? v.trim() : fail(p, "a non-empty string"))),
+  deploy,
 });
 
 export const checkStopAccepted = record<StopAccepted>({ runId: str, state: oneOf("stopping", "stopped") });
