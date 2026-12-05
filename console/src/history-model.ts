@@ -59,18 +59,26 @@ const localDayOf = (ms: number) => {
 
 /**
  * The `count` days ending at `end`, oldest first. The feed's days are the host's local
- * dates, and this machine can't tell which zone the host is in, so the end is the newest
- * row's day: a machine ahead of the host never adds a day that hasn't started for it, and
- * a host ahead of the machine never has its newest day cut off.
+ * dates, and this machine can't tell which zone the host is in, so `end` comes from
+ * `endDay`, which allows for a day of difference either way.
  */
 export function dayList(end: string, count: number): string[] {
   const last = Date.parse(`${end}T00:00:00Z`);
   return Array.from({ length: count }, (_, i) => dayOf(last - (count - 1 - i) * DAY_MS));
 }
 
-/** The newest row's day; with no rows, this machine's local date. */
+/**
+ * The last day of the range: the later of the newest row's day and this machine's local
+ * date minus one day. Rows come from run records, so a day with no runs has no row and the
+ * newest row alone would pin the range to the last day with runs. A zone gap is under a
+ * day, so the local date minus one is a day the host has surely started, and a host ahead
+ * of this machine still has its newest row kept. With no rows it is this machine's local date.
+ */
 export function endDay(rows: HistoryRow[], now: number): string {
-  return rows.length === 0 ? localDayOf(now) : rows.reduce((end, r) => (r.day > end ? r.day : end), rows[0]!.day);
+  if (rows.length === 0) return localDayOf(now);
+  const newest = rows.reduce((end, r) => (r.day > end ? r.day : end), rows[0]!.day);
+  const floor = dayOf(Date.parse(`${localDayOf(now)}T00:00:00Z`) - DAY_MS);
+  return newest > floor ? newest : floor;
 }
 
 // ---- Scope ----------------------------------------------------------------

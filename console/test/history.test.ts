@@ -252,6 +252,12 @@ describe("scope", () => {
     expect(historyView({ source: null, generatedAt: "2026-12-05T10:00:00Z", days: 30, rows: plain }, ALL_CHIP, 30, NOW).note).toBeNull();
   });
 
+  it("is empty after a pause longer than the range, not a window from before it", () => {
+    const history = { source: null, generatedAt: "2026-12-15T10:00:00Z", days: 30, rows: [row("2026-12-01", { merged: 3 })] };
+    const view = historyView(history, ALL_CHIP, 7, Date.parse("2026-12-15T18:00:00Z"));
+    expect(view.empty).toBe(true);
+  });
+
   it("is empty when nothing is in the scope and range, and passes the feed's note on", () => {
     const history = { source: null, generatedAt: "2026-12-05T10:00:00Z", days: 30, rows: [], note: "no history logs yet" };
     const view = historyView(history, ALL_CHIP, 30, NOW);
@@ -403,10 +409,16 @@ function net(history: unknown | "404" | "down") {
 }
 
 describe("endDay", () => {
-  it("ends on the newest row's day, so a machine ahead of the feed host adds no empty day", () => {
-    // 2026-12-07T02:00Z is already the 7th in UTC-ahead zones; the feed's newest day is the 5th.
-    const ahead = Date.parse("2026-12-07T20:00:00Z");
+  it("ends on the newest row's day when this machine is under a day ahead", () => {
+    // 2026-12-06T10:00Z is the early morning of the 6th in Chicago; the feed's newest day is the 5th.
+    const ahead = Date.parse("2026-12-06T10:00:00Z");
     expect(endDay([row("2026-12-04"), row("2026-12-05")], ahead)).toBe("2026-12-05");
+  });
+
+  it("does not stay on an old newest row after a pause in runs", () => {
+    // Today is the 15th in Chicago; the newest row is the 5th.
+    const later = Date.parse("2026-12-15T18:00:00Z");
+    expect(endDay([row("2026-12-04"), row("2026-12-05")], later)).toBe("2026-12-14");
   });
 
   it("takes a newer row from a feed ahead of this machine", () => {
