@@ -4,5 +4,5 @@
 - **Why:** The phone is opened to respond. Remembering Running would hide new waiting items on the next visit.
 - **Rejected:** Remembering the last tab per device.
 - **Decided by:** Claude
-- **Approved by:** None
+- **Approved by:** danjamk, replied "push... I like it all" in the working session
 - **Evidence:** Issue #182; `console/design/screens/phase-2.md`

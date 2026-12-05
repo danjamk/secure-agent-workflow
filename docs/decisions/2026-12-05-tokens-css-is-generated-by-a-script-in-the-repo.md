@@ -3,5 +3,5 @@
 - **Decision:** `console/design/tokens.py` generates `tokens.css` from `tokens.json`, including the light block. Its dark output matches the previous file byte for byte.
 - **Why:** The file said it was generated, but no generator was in the repo, and two themes by hand would drift.
 - **Decided by:** Claude
-- **Approved by:** None
+- **Approved by:** danjamk, replied "push... I like it all" in the working session
 - **Evidence:** Issue #182; `console/design/tokens.py`

@@ -4,5 +4,5 @@
 - **Why:** Applying light from `prefers-color-scheme` in CSS would switch the Phase 1 screens to light before their components are checked in it. A bright yellow can't reach 3:1 on white.
 - **Rejected:** A media-query-only theme (no override, and it would change Phase 1 today).
 - **Decided by:** Claude
-- **Approved by:** None
+- **Approved by:** danjamk, replied "push... I like it all" in the working session
 - **Evidence:** Issue #182; `console/design/tokens.json`; `console/test/contrast.test.ts`

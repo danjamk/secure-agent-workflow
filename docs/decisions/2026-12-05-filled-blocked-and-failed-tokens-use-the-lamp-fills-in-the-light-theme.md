@@ -4,5 +4,5 @@
 - **Why:** The light state colours are dark enough for text, so dark text on them fails 4.5:1. The lamp fills keep the solid tokens bright and readable.
 - **Rejected:** Light text on the dark state colours (it would invert the token style between themes).
 - **Decided by:** Claude
-- **Approved by:** None
+- **Approved by:** danjamk, replied "push... I like it all" in the working session
 - **Evidence:** Issue #182; `console/design/components.css`; `console/test/contrast.test.ts`

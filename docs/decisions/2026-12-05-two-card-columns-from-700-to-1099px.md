@@ -4,5 +4,5 @@
 - **Why:** Three columns at 720px leave about 210px per card, too narrow for a reference, an age and a button on one line.
 - **Rejected:** Three columns at every width from 700px.
 - **Decided by:** Claude
-- **Approved by:** None
+- **Approved by:** danjamk, replied "push... I like it all" in the working session
 - **Evidence:** Issue #182; `console/design/screens/phase-2.md`; `console/design/reference/phase-2-cockpit.html`

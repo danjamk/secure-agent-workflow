@@ -4,5 +4,5 @@
 - **Why:** The brief asks for a 14-day chart and a 7, 30 or 90-day range. A fixed chart keeps its shape comparable when the range changes.
 - **Rejected:** Charting the whole selected range (90 bars in a tile is unreadable).
 - **Decided by:** Claude
-- **Approved by:** None
+- **Approved by:** danjamk, replied "push... I like it all" in the working session
 - **Evidence:** Issue #182; `console/design/components/TrendTile.md`

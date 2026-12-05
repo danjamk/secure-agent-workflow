@@ -4,5 +4,5 @@
 - **Why:** Six solid fills on one column is loud for a calm dashboard. A paired ground lets each label meet 4.5:1 in both themes, and the hue shifts keep ANSWER from reading as a run and PLAN from reading as needs yellow.
 - **Rejected:** Solid filled labels with dark text.
 - **Decided by:** Claude
-- **Approved by:** None
+- **Approved by:** danjamk, replied "push... I like it all" in the working session
 - **Evidence:** Issue #182; `console/design/components/ActionLabel.md`; `console/test/contrast.test.ts`

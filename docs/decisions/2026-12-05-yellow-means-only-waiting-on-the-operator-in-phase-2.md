@@ -4,5 +4,5 @@
 - **Why:** The brief reserves yellow for "needs me". Phase 1's dial used amber for its caution zone, which would make the cockpit yellow when nothing waits.
 - **Rejected:** Keeping the amber caution zone on the dial (yellow would then mean two things on one screen).
 - **Decided by:** Claude
-- **Approved by:** None
+- **Approved by:** danjamk, replied "push... I like it all" in the working session
 - **Evidence:** Issue #182; `console/design/screens/phase-2.md`; `console/design/components/EnvelopeDial.md`

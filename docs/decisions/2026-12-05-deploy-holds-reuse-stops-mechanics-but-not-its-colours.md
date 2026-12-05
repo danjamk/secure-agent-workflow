@@ -4,5 +4,5 @@
 - **Why:** A deploy restarts a dispatcher, so it deserves the same deliberate hold. Stop's colours stay reserved for Stop. One at a time means a bad build rolls back before the next starts.
 - **Rejected:** A plain click with a confirm dialog (a menu-like step the system avoids).
 - **Decided by:** Claude
-- **Approved by:** None
+- **Approved by:** danjamk, replied "push... I like it all" in the working session
 - **Evidence:** Issue #182; `console/design/components/DeployPanel.md`
