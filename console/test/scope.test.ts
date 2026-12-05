@@ -107,6 +107,7 @@ describe("scoped", () => {
     expect(new Set(out.runs.runs.map((r) => r.repo))).toEqual(new Set(["reference-build"]));
     expect(out.factory.queue.map((q) => q.issue.number)).toEqual([51, 54]);
     expect(out.factory.queued).toBe(2);
+    expect(out.factory.queuedBehindSpend).toBe(out.factory.queue.filter((q) => q.reasons.some((r) => r.kind === "spend")).length);
     // What isn't a repo's stays the factory's.
     expect(out.factory.spend).toEqual(all.factory.spend);
     expect(out.factory.last24h).toEqual(all.factory.last24h);

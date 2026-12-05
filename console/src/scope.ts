@@ -79,8 +79,8 @@ export function inScope(chip: ScopeChip, repo: string): boolean {
 }
 
 /**
- * The three routes' lists, cut to the scope. `queued` follows the queue list;
- * spend, slots, pause and the rest stay the factory's, because they aren't a repo's.
+ * The three routes' lists, cut to the scope. `queued` and `queuedBehindSpend` follow the queue
+ * list; spend, slots, pause and the rest stay the factory's, because they aren't a repo's.
  */
 export function scoped(chip: ScopeChip, waiting: Waiting, runs: Runs, factory: Factory): { waiting: Waiting; runs: Runs; factory: Factory } {
   if (chip.repos === null) return { waiting, runs, factory };
@@ -89,7 +89,13 @@ export function scoped(chip: ScopeChip, waiting: Waiting, runs: Runs, factory: F
   return {
     waiting: { ...waiting, items: waiting.items.filter(keep) },
     runs: { ...runs, runs: runs.runs.filter(keep) },
-    factory: { ...factory, queue, queued: queue.length, milestones: factory.milestones.filter(keep) },
+    factory: {
+      ...factory,
+      queue,
+      queued: queue.length,
+      queuedBehindSpend: queue.filter((q) => q.reasons.some((r) => r.kind === "spend")).length,
+      milestones: factory.milestones.filter(keep),
+    },
   };
 }
 
