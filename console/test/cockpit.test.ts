@@ -327,7 +327,7 @@ describe("the page with the band", () => {
     const page = renderDesktop(s, feed, now);
     const order = [...page.children].map((c) => c.getAttribute("data-part") ?? c.tagName.toLowerCase());
     expect(order.indexOf("cockpit-block")).toBeGreaterThan(order.indexOf("header"));
-    expect(order.indexOf("cockpit-block")).toBeLessThan(order.indexOf("columns"));
+    expect(order.indexOf("cockpit-block")).toBeLessThan(order.indexOf("floor"));
     expect(page.querySelectorAll(".oc-scope__chip")).toHaveLength(4);
     expect(part(page, "work")).not.toBeNull();
     expect(part(page, "last24h")).not.toBeNull();
@@ -353,7 +353,7 @@ describe("the page with the band", () => {
     const page = renderDesktop(s, feed, now, undefined, "three", undefined, "reference");
     expect(page.querySelector('.oc-scope__chip[aria-pressed="true"]')!.getAttribute("data-scope")).toBe("reference");
     expect(text(part(page, "count-needs"))).toContain("Waiting on me 2");
-    expect(page.querySelectorAll('[data-section="waiting"] .oc-alarm')).toHaveLength(2);
+    expect(page.querySelectorAll('[data-part="waiting-card"]')).toHaveLength(2);
     expect(page.querySelectorAll('[data-part="source-panel"]')).toHaveLength(all.querySelectorAll('[data-part="source-panel"]').length);
     expect(part(page, "spend")!.innerHTML).toBe(part(all, "spend")!.innerHTML);
     const check = page.querySelector<HTMLButtonElement>('button[data-part="check-scope"]')!;

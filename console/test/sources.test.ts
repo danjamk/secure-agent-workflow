@@ -144,14 +144,14 @@ describe("figures across sources name the stale source they leave out", () => {
 });
 
 describe("waiting items and runs show their source", () => {
-  it("names the source on each run, in Now and Runs, desktop and pager", () => {
+  it("names the source on each run card, desktop and pager", () => {
     const s = fixture("combined-two-sources");
     for (const page of [desktop(s), pager(s)]) {
       const sources = new Map(s.runs.runs.map((r) => [r.id, r.source]));
       for (const row of page.querySelectorAll<HTMLElement>("[data-run]")) {
-        expect(text(row.querySelector('[data-part="source"]'))).toBe(sources.get(row.dataset.run!));
+        expect(text(row.querySelector('[data-part="reference"]'))).toMatch(new RegExp(`^${sources.get(row.dataset.run!)} · `));
       }
-      expect(page.querySelectorAll('[data-run] [data-part="source"]').length).toBeGreaterThan(0);
+      expect(page.querySelectorAll("[data-run] [data-part=reference]").length).toBeGreaterThan(0);
     }
   });
 
@@ -161,7 +161,7 @@ describe("waiting items and runs show their source", () => {
       x.waiting.items = [{ ...w, source: "source-b" }];
     });
     for (const page of [desktop(s), pager(s)]) {
-      expect(text(page.querySelector('[data-section="waiting"] .oc-alarm__where'))).toMatch(/^source-b · /);
+      expect(text(page.querySelector('[data-part="waiting-card"] [data-part="reference"]'))).toMatch(/^source-b · /);
     }
   });
 
@@ -169,7 +169,7 @@ describe("waiting items and runs show their source", () => {
     const s = fixture("controls-single-source");
     const page = desktop(s);
     expect(page.querySelector('[data-run] [data-part="source"]')).toBeNull();
-    expect(text(page.querySelector('[data-section="waiting"] .oc-alarm__where'))).not.toMatch(/^factory/);
+    expect(text(page.querySelector('[data-part="waiting-card"] [data-part="reference"]'))).not.toMatch(/^factory/);
   });
 });
 

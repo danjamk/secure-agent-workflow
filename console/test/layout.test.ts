@@ -1,13 +1,16 @@
 // @vitest-environment happy-dom
-// The screen at tablet widths (#164). happy-dom has no layout engine, so the
-// shell is booted at each width with a matchMedia that answers the real
-// queries, and the boxes come from the grid the page set (`shellBoxes` resolves
-// the same tracks the inline grid-template-columns declares).
+// The cockpit's card stacks at phone, tablet and desktop widths (C-5). happy-dom
+// has no layout engine, so the page is booted at each width with a matchMedia
+// that answers the console's own queries; the columns themselves come from the
+// stylesheet, whose breakpoints and 44px targets are checked as text.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Fetch } from "../src/api";
-import { columnsAt, PAGER_QUERY, SHELL, shellBoxes, shellTemplate, startApp, WIDE_QUERY } from "../src/app";
+import { columnsAt, PAGER_QUERY, startApp, WIDE_QUERY } from "../src/app";
 
 const working = import.meta.glob<Record<string, unknown>>("./fixtures/working.json", { eager: true, import: "default" })["./fixtures/working.json"]!;
+const built = import.meta.glob<string>("../dist/*", { eager: true, query: "?raw", import: "default" });
+const css = built["../dist/components.css"]!;
+const tokens = built["../dist/tokens.css"]!;
 
 const START = Date.parse("2026-11-24T14:20:00Z");
 
@@ -37,122 +40,135 @@ async function bootAt(width: number) {
   return { root, app };
 }
 
-type Box = { left: number; right: number };
-const overlap = (a: Box, b: Box) => a.left < b.right - 0.001 && b.left < a.right - 0.001;
+const cols = (root: Element) => [...root.querySelectorAll<HTMLElement>('[data-part="stacks"] > .oc-stackcol')];
+const active = (root: Element) => cols(root).filter((c) => c.hasAttribute("data-active")).map((c) => c.dataset.tab);
+const tabs = (root: Element) => [...root.querySelectorAll<HTMLButtonElement>("button[data-tab-select]")];
 
-/** Every section's box, from the column of the page's grid that holds it. */
-function sectionBoxes(root: HTMLElement, width: number): Map<HTMLElement, Box> {
-  const page = root.firstElementChild as HTMLElement;
-  const columns = page.getAttribute("data-columns") as "three" | "two";
-  const grid = page.querySelector<HTMLElement>('[data-part="columns"]')!;
-  expect(grid.style.getPropertyValue("grid-template-columns")).toBe(shellTemplate(columns));
-  const boxes = shellBoxes(columns, width);
-  const where: Record<string, string> =
-    columns === "three"
-      ? { waiting: "waiting", spend: "spend", now: "runs", next: "runs", runs: "runs" }
-      : { waiting: "side", spend: "side", now: "runs", next: "runs", runs: "runs" };
-  const out = new Map<HTMLElement, Box>();
-  for (const section of page.querySelectorAll<HTMLElement>("[data-section]")) {
-    out.set(section, boxes[where[section.getAttribute("data-section")!]!]!);
-  }
-  return out;
+/** The declarations of the first rule for `selector` inside the `@media` block that starts with `media`. */
+function mediaRule(media: string, selector: string): string {
+  const start = css.indexOf(`@media ${media}`);
+  expect(start, media).toBeGreaterThanOrEqual(0);
+  const end = css.indexOf("\n}\n", start);
+  const block = css.slice(start, end);
+  const at = block.indexOf(`${selector} {`);
+  expect(at, `${selector} in ${media}`).toBeGreaterThanOrEqual(0);
+  return block.slice(at, block.indexOf("}", at));
 }
 
-// iPad widths in the orientation they occur: 768 and 834 portrait, 1024 both ways
-// (portrait on the 12.9", landscape on the 9.7"), 1194 and 1366 landscape.
-const CASES: Array<[number, "portrait" | "landscape"]> = [
-  [768, "portrait"],
-  [834, "portrait"],
-  [1024, "portrait"],
-  [1024, "landscape"],
-  [1194, "landscape"],
-  [1366, "landscape"],
-];
-
-describe("the control room at tablet widths", () => {
+describe("the breakpoints", () => {
   afterEach(() => {
     vi.useRealTimers();
     document.body.replaceChildren();
   });
 
-  it("asks for three columns from 1280px", () => {
-    expect(WIDE_QUERY).toBe("(min-width: 1280px)");
-    expect(PAGER_QUERY).toBe("(max-width: 759.98px)");
+  it("asks for tabs under 700px and three columns from 1100px", () => {
+    expect(PAGER_QUERY).toBe("(max-width: 699.98px)");
+    expect(WIDE_QUERY).toBe("(min-width: 1100px)");
+    for (const [width, want] of [[390, "pager"], [699, "pager"], [700, "two"], [720, "two"], [1099, "two"], [1100, "three"], [1440, "three"]] as const) {
+      expect(columnsAt(width), `${width}px`).toBe(want);
+    }
   });
 
-  for (const [width, orientation] of CASES) {
-    it(`gives no two sections the same space at ${width}px ${orientation}`, async () => {
+  it("agrees with the stylesheet: three columns by default, two under 1100px, one tabbed column under 700px", () => {
+    expect(css).toMatch(/\.oc-stacks \{[^}]*repeat\(3, minmax\(0, 1fr\)\)/);
+    expect(mediaRule("(max-width: 1099px)", ".oc-stacks")).toContain("minmax(0, 1fr) minmax(0, 1fr)");
+    expect(mediaRule("(max-width: 1099px)", ".oc-stackcol--waiting")).toContain("grid-row: span 2");
+    expect(mediaRule("(max-width: 699px)", ".oc-stacks")).toContain("grid-template-columns: 1fr");
+    expect(mediaRule("(max-width: 699px)", ".oc-stackcol")).toContain("display: none");
+    expect(mediaRule("(max-width: 699px)", ".oc-stackcol[data-active]")).toContain("display: flex");
+    expect(css).toMatch(/\.oc-tabs \{ display: none; \}/);
+  });
+
+  it("makes every target 44px under 1100px and on touch, and the tabs 44px", () => {
+    expect(tokens).toMatch(/--hit: 44px/);
+    const touch = mediaRule("(max-width: 1099px), (pointer: coarse)", ".oc-card__go, .oc-card .oc-stop, .oc-key--sm");
+    expect(touch).toContain("height: var(--hit)");
+    expect(mediaRule("(max-width: 1099px), (pointer: coarse)", ".oc-repo-row, .oc-link")).toContain("min-height: var(--hit)");
+    expect(mediaRule("(max-width: 1099px), (pointer: coarse)", ".oc-scope__chip")).toContain("height: var(--hit)");
+    expect(mediaRule("(max-width: 699px)", ".oc-tab")).toContain("height: var(--hit)");
+  });
+});
+
+describe("the stacks at each width", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    document.body.replaceChildren();
+  });
+
+  for (const width of [390, 699]) {
+    it(`shows tabs with counts at ${width}px, Waiting first and selected`, async () => {
       vi.useFakeTimers({ now: START });
       const { root, app } = await bootAt(width);
-      expect(app.layout()).toBe("desktop");
-      expect(root.firstElementChild?.getAttribute("data-columns")).toBe(columnsAt(width));
-      const boxes = sectionBoxes(root, width);
-      expect([...boxes.keys()].map((s) => s.getAttribute("data-section")).sort()).toEqual(["next", "now", "runs", "spend", "waiting"]);
-      const entries = [...boxes.entries()];
-      for (const [i, [a, boxA]] of entries.entries()) {
-        expect(boxA.left, "inside the page on the left").toBeGreaterThanOrEqual(0);
-        expect(boxA.right, "inside the page on the right").toBeLessThanOrEqual(width);
-        for (const [b, boxB] of entries.slice(i + 1)) {
-          // Sections in one column stack, so only the columns can overlap.
-          if (boxA === boxB) continue;
-          expect(overlap(boxA, boxB), `${a.dataset.section} and ${b.dataset.section}`).toBe(false);
-        }
-      }
+      expect(app.layout()).toBe("pager");
+      expect(tabs(root).map((t) => t.dataset.tabSelect)).toEqual(["waiting", "running", "recent"]);
+      expect(tabs(root).map((t) => t.getAttribute("aria-selected"))).toEqual(["true", "false", "false"]);
+      // Counts follow the stacks: the fixture has 3 waiting items and 2 running runs.
+      expect(tabs(root).map((t) => t.querySelector(".oc-tab__n")!.textContent)).toEqual(["3", "2", String(cols(root)[2]!.querySelectorAll('[data-part="recent-card"]').length)]);
+      // Waiting carries the yellow mark while it's above zero.
+      expect(tabs(root)[0]!.querySelector(".oc-tab__n--needs")).not.toBeNull();
+      expect(tabs(root)[1]!.querySelector(".oc-tab__n--needs")).toBeNull();
+      expect(active(root)).toEqual(["waiting"]);
+      for (const t of tabs(root)) expect(t.style.getPropertyValue("min-height")).toBe("44px");
       app.stop();
     });
   }
 
-  it("uses two columns between the pager and 1280px, with Spend under Waiting", async () => {
+  it("switches stack on a tap, keeps focus on the tab, and starts on Waiting again on the next visit", async () => {
     vi.useFakeTimers({ now: START });
-    const { root, app } = await bootAt(1024);
-    const side = root.querySelector('[data-part="side-column"]')!;
-    expect([...side.children].map((c) => c.getAttribute("data-section"))).toEqual(["waiting", "spend"]);
-    expect(root.querySelector('[data-part="columns"]')?.children).toHaveLength(2);
-    expect(side.nextElementSibling?.getAttribute("data-part")).toBe("runs-column");
+    const { root, app } = await bootAt(390);
+    tabs(root)[1]!.click();
+    expect(active(root)).toEqual(["running"]);
+    expect(tabs(root).map((t) => t.getAttribute("aria-selected"))).toEqual(["false", "true", "false"]);
+    expect(document.activeElement).toBe(tabs(root)[1]);
+    tabs(root)[2]!.click();
+    expect(active(root)).toEqual(["recent"]);
+    // The refresh timer re-renders without losing the tab.
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(active(root)).toEqual(["recent"]);
+    app.stop();
+    document.body.replaceChildren();
+
+    const again = await bootAt(390);
+    expect(active(again.root)).toEqual(["waiting"]);
+    again.app.stop();
+  });
+
+  it("makes Stop 44px high on the phone", async () => {
+    vi.useFakeTimers({ now: START });
+    const { root, app } = await bootAt(390);
+    tabs(root)[1]!.click();
+    const stops = [...root.querySelectorAll<HTMLElement>(".oc-stop")];
+    expect(stops.length).toBeGreaterThan(0);
+    for (const s of stops) expect(s.style.getPropertyValue("height")).toBe("44px");
     app.stop();
   });
 
-  it("keeps the three-column control room from 1280px", async () => {
-    vi.useFakeTimers({ now: START });
-    const { root, app } = await bootAt(1280);
-    const grid = root.querySelector('[data-part="columns"]')!;
-    expect([...grid.children].map((c) => c.getAttribute("data-section") ?? c.getAttribute("data-part"))).toEqual(["waiting", "runs-column", "spend"]);
-    expect(shellTemplate("three")).toBe("400px minmax(0px, 1fr) 320px");
-    app.stop();
-  });
+  for (const width of [720, 1099, 1100, 1440]) {
+    it(`shows all three stacks at ${width}px, with no tabs`, async () => {
+      vi.useFakeTimers({ now: START });
+      const { root, app } = await bootAt(width);
+      expect(app.layout()).toBe("desktop");
+      expect(root.firstElementChild?.getAttribute("data-columns")).toBe(columnsAt(width));
+      expect(cols(root).map((c) => c.dataset.tab)).toEqual(["waiting", "running", "recent"]);
+      expect(tabs(root)).toHaveLength(0);
+      expect(active(root)).toEqual([]);
+      app.stop();
+    });
+  }
 
-  it("shows the pager below 760px, with no columns", async () => {
+  it("keeps the stacks under the band and above the spend detail", async () => {
     vi.useFakeTimers({ now: START });
-    const { root, app } = await bootAt(759);
-    expect(app.layout()).toBe("pager");
-    expect(root.querySelector('[data-part="columns"]')).toBeNull();
-    app.stop();
-  });
-
-  it("never lets columns overlap or leave the page, from 760px to 1440px", () => {
-    for (let width = 760; width <= 1440; width += 2) {
-      const columns = columnsAt(width) as "three" | "two";
-      const boxes = Object.values(shellBoxes(columns, width)).sort((a, b) => a.left - b.left);
-      expect(boxes[0]!.left).toBe(SHELL.pad);
-      expect(boxes.at(-1)!.right).toBeLessThanOrEqual(width - SHELL.pad + 0.001);
-      for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.left - boxes[i - 1]!.right).toBeGreaterThanOrEqual(SHELL.gap - 0.001);
-      // The runs column keeps room for its table to scroll in, not a sliver.
-      expect(shellBoxes(columns, width)["runs"]!.right - shellBoxes(columns, width)["runs"]!.left).toBeGreaterThanOrEqual(300);
+    for (const width of [390, 720, 1440]) {
+      const { root, app } = await bootAt(width);
+      const page = root.firstElementChild!;
+      const order = [...page.children].map((c) => c.getAttribute("data-part"));
+      expect(order.indexOf("cockpit-block"), `${width}px`).toBeLessThan(order.indexOf("floor"));
+      const floor = page.querySelector('[data-part="floor"]')!;
+      const parts = [...floor.children].map((c) => c.getAttribute("data-part") ?? c.getAttribute("data-section"));
+      expect(parts[0]).toBe("stacks-block");
+      expect(parts.at(-1)).toBe("spend");
+      app.stop();
+      document.body.replaceChildren();
     }
-  });
-
-  it("resolves the two-column shares and the 300px floor", () => {
-    expect(shellBoxes("two", 768)).toEqual({ side: { left: 28, right: 328 }, runs: { left: 348, right: 740 } });
-    const b = shellBoxes("two", 1194);
-    expect(b["side"]!.right - b["side"]!.left).toBeCloseTo((1194 - 56 - 20) * 0.4);
-  });
-
-  it("lets the gauge take its column's width", async () => {
-    vi.useFakeTimers({ now: START });
-    const { root, app } = await bootAt(1024);
-    const gauge = root.querySelector<HTMLElement>('[data-section="spend"] .oc-gauge')!;
-    expect(gauge.style.getPropertyValue("width")).toBe("auto");
-    for (const face of gauge.querySelectorAll<SVGElement>(".oc-gauge__face")) expect(face.getAttribute("width")).toBeNull();
-    app.stop();
   });
 });
