@@ -18,6 +18,7 @@ import { runsChart } from "./chart.js";
 import { loadVersion, versionFooter, type VersionInfo } from "./version.js";
 import { getFactory, getRuns, getWaiting, type Factory, type Fetch, type Run, type Runs, type Waiting } from "./api.js";
 import { createCheckController } from "./check.js";
+import { checkPanels, cockpit, loadScope, saveScope, type StorageLike } from "./cockpit.js";
 import { createQueueController, feedQueues, type QueueView } from "./controls.js";
 import {
   alarmCard,
@@ -266,7 +267,7 @@ export function repoCount(s: Snapshot): number {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-function header(s: Snapshot | null, feed: FeedState, layout: Layout, queues: QueueView): HTMLElement {
+function header(s: Snapshot | null, feed: FeedState, layout: Layout, queues: QueueView, check: HTMLElement | null = null): HTMLElement {
   const lost = feed.state === "lost";
   const pager = layout === "pager";
   const name = css(el("span", {}, "Operator console"), {
@@ -301,7 +302,7 @@ function header(s: Snapshot | null, feed: FeedState, layout: Layout, queues: Que
     if (left !== null) append(right, css(el("span", { attrs: { "data-part": "cross-note" } }, left), { ...MONO, color: "var(--blocked)" }));
   }
   append(right, feedStatus(feed, { clock: true }));
-  append(right, queues.refresh());
+  append(right, queues.refresh(), check);
   if (s) append(right, css(mono(`@${s.factory.operator.login}`, "var(--text-3)"), pager ? { "font-size": "11px" } : {}));
   append(head, right);
   return head;
@@ -907,27 +908,53 @@ function waitingForFeed(feed: FeedState): HTMLElement {
   return css(el("p", { class: "oc-alarm__meta", attrs: { "data-part": "connecting" } }, text), { padding: "24px 28px", margin: "0" });
 }
 
+/** The chip row and the band under the header, as one block that dims with a lost feed. */
+function cockpitBlock(band: ReturnType<typeof cockpit>, feed: FeedState, layout: Layout): HTMLElement {
+  const pager = layout === "pager";
+  degraded(band.band, feed.state === "lost");
+  return css(el("div", { attrs: { "data-part": "cockpit-block" } }, band.nav, band.band), {
+    display: "flex",
+    "flex-direction": "column",
+    gap: pager ? "12px" : "16px",
+    padding: pager ? "12px 16px 4px" : `20px ${SHELL.pad}px 0`,
+  });
+}
+
 /**
  * The control room: header, banner row, then the columns. At 1280px and up:
  * Waiting on you (400px), the runs column (fluid: Now, Next, Runs) and Spend
  * today (320px). Below that, down to the pager: Waiting on you with Spend today
  * under it, and the runs column beside them.
  */
-export function renderDesktop(s: Snapshot | null, feed: FeedState, now: number, stops: StopView = feedStops, columns: Columns = "three", queues: QueueView = feedQueues): HTMLElement {
-  const root = page(header(s, feed, "desktop", queues), bannerRow(s, feed, "desktop"));
+export function renderDesktop(
+  s: Snapshot | null,
+  feed: FeedState,
+  now: number,
+  stops: StopView = feedStops,
+  columns: Columns = "three",
+  queues: QueueView = feedQueues,
+  scope: string | null = null,
+): HTMLElement {
+  const band = s === null ? null : cockpit(s, scope, now, { wide: true });
+  const check = s === null || band === null ? null : queues.check.scope(checkPanels(band.chip, s));
+  const root = page(header(s, feed, "desktop", queues, check), bannerRow(s, feed, "desktop"));
   root.setAttribute("data-layout", "desktop");
   root.setAttribute("data-columns", columns);
-  if (s === null) {
+  if (s === null || band === null) {
     append(root, waitingForFeed(feed));
     return root;
   }
+  append(root, cockpitBlock(band, feed, "desktop"));
+  // Everything below the band follows the chosen chip, except what isn't a repo's: spend and the sources.
+  const full = s;
+  s = band.view;
   // Now and Next sit at the top of the runs column, above the runs table.
   const runsColumn = css(
-    el("div", { attrs: { "data-part": "runs-column" } }, sourcesSection(s, feed, now, "desktop", queues), nowSection(s, feed, now, "desktop"), nextSection(s, feed, "desktop"), runsSection(s, feed, now, stops)),
+    el("div", { attrs: { "data-part": "runs-column" } }, sourcesSection(full, feed, now, "desktop", queues), nowSection(s, feed, now, "desktop"), nextSection(s, feed, "desktop"), runsSection(s, feed, now, stops)),
     { display: "flex", "flex-direction": "column", gap: "20px", "min-width": "0" },
   );
   const waiting = waitingSection(s, feed, now, "desktop");
-  const spend = spendSection(s, feed, now);
+  const spend = spendSection(full, feed, now);
   const children =
     columns === "three"
       ? [waiting, runsColumn, spend]
@@ -1156,26 +1183,39 @@ function pagerRuns(s: Snapshot, feed: FeedState, now: number, stops: StopView): 
  * scrolling column with the header, then Waiting on you, Runs and the spend
  * strip stacked. Its own layout, from the same view model as the control room.
  */
-export function renderPager(s: Snapshot | null, feed: FeedState, now: number, stops: StopView = feedStops, queues: QueueView = feedQueues): HTMLElement {
-  const root = page(header(s, feed, "pager", queues), pagerNotice(s, feed));
+export function renderPager(
+  s: Snapshot | null,
+  feed: FeedState,
+  now: number,
+  stops: StopView = feedStops,
+  queues: QueueView = feedQueues,
+  scope: string | null = null,
+): HTMLElement {
+  const band = s === null ? null : cockpit(s, scope, now, { wide: false });
+  const check = s === null || band === null ? null : queues.check.scope(checkPanels(band.chip, s));
+  const root = page(header(s, feed, "pager", queues, check), pagerNotice(s, feed));
   root.setAttribute("data-layout", "pager");
   css(root, { width: "100%", "max-width": "100%", "overflow-x": "hidden" });
-  if (s === null) {
+  if (s === null || band === null) {
     append(root, css(waitingForFeed(feed), { padding: "24px 16px" }));
     return root;
   }
+  append(root, cockpitBlock(band, feed, "pager"));
   const lost = feed.state === "lost";
-  const strip = degraded(spendStrip(spendView(s.factory, now)), lost);
-  const subscription = degraded(subscriptionBlock(subscriptionView(s.factory, now)), lost);
-  const shares = useBySource(shareView(s.factory));
+  // The sources and spend are the factory's, whatever the chip; the rest follows it.
+  const full = s;
+  s = band.view;
+  const strip = degraded(spendStrip(spendView(full.factory, now)), lost);
+  const subscription = degraded(subscriptionBlock(subscriptionView(full.factory, now)), lost);
+  const shares = useBySource(shareView(full.factory));
   append(
     root,
     nowSection(s, feed, now, "pager"),
-    sourcesSection(s, feed, now, "pager", queues),
+    sourcesSection(full, feed, now, "pager", queues),
     pagerWaiting(s, feed, now),
     nextSection(s, feed, "pager"),
     pagerRuns(s, feed, now, stops),
-    pagerSection("oc-spend-h-pager", "spend", "4px 16px 24px", pagerHead("oc-spend-h-pager", "Spend today"), crossNote(s), strip, subscription, shares && degraded(shares, lost)),
+    pagerSection("oc-spend-h-pager", "spend", "4px 16px 24px", pagerHead("oc-spend-h-pager", "Spend today"), crossNote(full), strip, subscription, shares && degraded(shares, lost)),
   );
   return root;
 }
@@ -1244,6 +1284,8 @@ export type AppOptions = {
   /** The clock; tests pass a fake one. */
   now?: () => number;
   matchMedia?: (query: string) => MediaQuery;
+  /** Where the chosen scope chip is kept; by default the device's local storage. */
+  storage?: () => StorageLike;
 };
 
 export type App = {
@@ -1257,6 +1299,36 @@ export type App = {
 
 /** Which focusable element had focus, by position, so a re-render can put it back. */
 const FOCUSABLE = "a[href], button, [tabindex]";
+
+/**
+ * A focusable element's identity: its tag, data-* attributes and href. Elements
+ * can come and go before it (the header's Check now follows the scope), so a
+ * position among all focusables would land on a neighbour.
+ */
+function focusIdentity(el: HTMLElement): string {
+  const data = [...el.attributes]
+    .filter((a) => a.name.startsWith("data-") || a.name === "href")
+    // The header's Check now lists the sources in scope, which changes with the chip.
+    .map((a) => (a.name === "data-check-sources" ? a.name : `${a.name}=${a.value}`))
+    .sort();
+  return `${el.tagName}|${data.join("|")}`;
+}
+
+/** The focused element as an identity and its place among elements sharing it. */
+function focusMark(root: HTMLElement): { id: string; nth: number; index: number } | null {
+  const active = document.activeElement as HTMLElement | null;
+  const focusables = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)];
+  const index = active ? focusables.indexOf(active) : -1;
+  if (!active || index < 0) return null;
+  const id = focusIdentity(active);
+  return { id, nth: focusables.slice(0, index).filter((f) => focusIdentity(f) === id).length, index };
+}
+
+function restoreFocus(root: HTMLElement, mark: { id: string; nth: number; index: number }): void {
+  const focusables = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)];
+  const same = focusables.filter((f) => focusIdentity(f) === mark.id);
+  (same[mark.nth] ?? same[same.length - 1] ?? focusables[mark.index])?.focus();
+}
 
 export function startApp(options: AppOptions): App {
   const { root } = options;
@@ -1282,6 +1354,8 @@ export function startApp(options: AppOptions): App {
   let version: VersionInfo | null = null;
   /** A refresh is in flight: the header's Refresh waits. */
   let inFlight = false;
+  /** The scope chip chosen on this device; one the feed no longer has reads as All. */
+  let scope: string | null = loadScope(options.storage);
 
   const layout = (): Layout => (media.matches ? "pager" : "desktop");
   const columns = (): Columns => (wideMedia.matches ? "three" : "two");
@@ -1360,7 +1434,7 @@ export function startApp(options: AppOptions): App {
   function render(force = false): void {
     const t = now();
     const f = feed();
-    const key = JSON.stringify([layout(), columns(), f.state, Math.floor(t / MINUTE), dataVersion, version, inFlight]);
+    const key = JSON.stringify([layout(), columns(), f.state, Math.floor(t / MINUTE), dataVersion, version, inFlight, scope]);
     if (!force && key === renderedKey) {
       if (f.state === "lost") {
         const chip = root.querySelector(".oc-header .oc-feed");
@@ -1375,16 +1449,15 @@ export function startApp(options: AppOptions): App {
     }
     // A hold under way keeps its buttons: the page draws again when it ends.
     if (stops.holding() || queues.holding()) return;
-    const focusables = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)];
-    const focused = focusables.indexOf(document.activeElement as HTMLElement);
+    const mark = focusMark(root);
 
-    const view = layout() === "pager" ? renderPager(snapshot, f, t, stops.view, views) : renderDesktop(snapshot, f, t, stops.view, columns(), views);
+    const view = layout() === "pager" ? renderPager(snapshot, f, t, stops.view, views, scope) : renderDesktop(snapshot, f, t, stops.view, columns(), views, scope);
     // The pager has no issue hover cards (desktop only), but its API-equivalent captions open theirs the same way.
     wireHoverCards(view);
     root.replaceChildren(view, ...(version === null ? [] : [versionFooter(version)]));
     renderedKey = key;
 
-    if (focused >= 0) root.querySelectorAll<HTMLElement>(FOCUSABLE)[focused]?.focus();
+    if (mark) restoreFocus(root, mark);
   }
 
   async function refresh(): Promise<void> {
@@ -1436,6 +1509,18 @@ export function startApp(options: AppOptions): App {
   };
   root.addEventListener("click", onRefresh);
 
+  /** A scope chip: filter the page to it, and remember it on this device. */
+  const onScope = (event: Event) => {
+    const target = event.target;
+    const chip = target instanceof Element ? target.closest<HTMLElement>("button[data-scope]") : null;
+    const chosen = chip?.getAttribute("data-scope");
+    if (chosen === null || chosen === undefined || chosen === scope) return;
+    scope = chosen;
+    saveScope(chosen, options.storage);
+    render(true);
+  };
+  root.addEventListener("click", onScope);
+
   const ticker = setInterval(() => {
     if (!stopped) render();
   }, TICK_MS);
@@ -1462,6 +1547,7 @@ export function startApp(options: AppOptions): App {
       queues.destroy();
       checks.destroy();
       root.removeEventListener("click", onRefresh);
+      root.removeEventListener("click", onScope);
       clearInterval(ticker);
       if (refreshTimer !== undefined) clearTimeout(refreshTimer);
     },

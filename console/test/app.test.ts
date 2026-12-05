@@ -96,13 +96,14 @@ describe("the control room with each fixture", () => {
       expect(page.querySelectorAll('[data-section="waiting"] .oc-alarm')).toHaveLength(view.count);
       expect(runRows(page)).toHaveLength(Math.min(RUN_ROWS, s.runs.runs.length));
       expect(gaugeText(page)).toContain(`$${s.factory.spend.todayUsd.toFixed(2)}`);
-      // Never approve or merge in the console: no buttons but Stop, the gauge's face toggle and Check now.
+      // Never approve or merge in the console: no buttons but Stop, the gauge's face toggle, Check now and the scope chips.
       for (const b of page.querySelectorAll("button")) {
-        expect(b.classList.contains("oc-stop") || b.classList.contains("oc-seg__key") || b.closest(".oc-log") !== null || b.hasAttribute("data-check-source")).toBe(true);
+        const allowed = ["oc-stop", "oc-seg__key"].some((c) => b.classList.contains(c)) || b.closest(".oc-log") !== null;
+        expect(allowed || ["data-check-source", "data-check-sources", "data-scope"].some((a) => b.hasAttribute(a))).toBe(true);
         expect(text(b)).not.toMatch(/approve|merge/i);
       }
-      // Every link leaves for GitHub or is the run's log, relative to the page.
-      for (const a of page.querySelectorAll("a")) expect(a.getAttribute("href")).toMatch(/^(https:\/\/github\.com\/|api\/)/);
+      // Every link leaves for GitHub, is the run's log, or opens History, relative to the page.
+      for (const a of page.querySelectorAll("a")) expect(a.getAttribute("href")).toMatch(/^(https:\/\/github\.com\/|api\/|history\.html)/);
     });
   }
 });
@@ -605,6 +606,36 @@ describe("the app shell", () => {
     expect(again).not.toBe(stop);
     expect(document.activeElement).toBe(again);
     app.stop();
+  });
+
+  it("keeps focus on the chosen scope chip when the header's Check now comes or goes with the scope", async () => {
+    vi.useFakeTimers({ now: START });
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    const net = feedFetch("phase2-full");
+    // The factory's own source offers no Check now, so its chip drops the button and the others bring it back.
+    const fetch: Fetch = async (url) => {
+      const res = await net.fetch(url);
+      if (!url.startsWith("api/factory")) return res;
+      const body = (await res.json()) as { sources?: { source: string; controls?: Record<string, boolean> }[] };
+      for (const src of body.sources ?? []) if (src.source === "factory") src.controls = { ...src.controls, check: false };
+      return new Response(JSON.stringify(body), { status: 200 });
+    };
+    const app = startApp({ root, fetch, matchMedia: () => media(false) });
+    await vi.advanceTimersByTimeAsync(0);
+    const keys = [...root.querySelectorAll<HTMLElement>("[data-scope]")].map((b) => b.getAttribute("data-scope")!);
+    expect(keys.length).toBeGreaterThan(2);
+    const seen = new Set<boolean>();
+    for (const key of keys) {
+      root.querySelector<HTMLElement>(`[data-scope="${key}"]`)!.focus();
+      root.querySelector<HTMLElement>(`[data-scope="${key}"]`)!.click();
+      await vi.advanceTimersByTimeAsync(0);
+      seen.add(root.querySelector('[data-part="check-scope"]') !== null);
+      expect((document.activeElement as HTMLElement).getAttribute("data-scope")).toBe(key);
+    }
+    app.stop();
+    // Guard the test itself: it only proves anything if Check now did come or go along the way.
+    expect(seen.size).toBe(2);
   });
 
   it("switches to the pager below 760px wide", async () => {
