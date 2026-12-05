@@ -544,6 +544,9 @@ const dayText: Check<string> = (v, p) =>
 const count: Check<number> = (v, p) => (Number.isInteger(v) && (v as number) >= 0 ? (v as number) : fail(p, "a non-negative integer"));
 const seconds: Check<number> = (v, p) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : fail(p, "a number of seconds"));
 
+/** Null is a value here: the feed sent the field and the day has none. */
+const secondsOrNull: Check<number | null | undefined> = (v, p) => (v === null ? null : tolerant(seconds)(v, p));
+
 const historyRow = record<HistoryRow>({
   source: str,
   repo: tolerant(str),
@@ -555,8 +558,8 @@ const historyRow = record<HistoryRow>({
   merged: int,
   costPerMergedUsd: nullable(num),
   firstPassMerged: tolerant(count),
-  startToMergeMedianSec: tolerant(seconds),
-  waitMedianSec: tolerant(seconds),
+  startToMergeMedianSec: secondsOrNull,
+  waitMedianSec: secondsOrNull,
   waitTotalSec: tolerant(seconds),
 });
 

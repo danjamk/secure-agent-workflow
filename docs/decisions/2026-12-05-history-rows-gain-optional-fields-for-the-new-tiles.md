@@ -5,4 +5,4 @@
 - **Rejected:** Deriving the missing figures from `api/runs`, which keeps 24 hours; and failing the page when a field is missing.
 - **Decided by:** Claude
 - **Approved by:** None
-- **Evidence:** Issue #188, `docs/plans/console-phase-2.md` (D-2), devbox #94. If the feed names the fields otherwise, only `api.ts`'s `historyRow` changes.
+- **Evidence:** Issue #188, PR #192, `docs/plans/console-phase-2.md` (D-2), devbox #94. If the feed names the fields otherwise, only `api.ts`'s `historyRow` changes.

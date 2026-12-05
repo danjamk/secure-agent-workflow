@@ -69,6 +69,14 @@ describe("the history route", () => {
     expect(parsed.note).toBe("ok");
   });
 
+  it("keeps a null median as null, so a day with no merges differs from a feed that doesn't send it", () => {
+    const nulls = row("2026-12-04", { startToMergeMedianSec: null, waitMedianSec: null });
+    const parsed = checkHistory({ source: null, generatedAt: "2026-12-05T10:00:00Z", days: 7, rows: [nulls, row("2026-12-03")] }, "");
+    expect(parsed.rows[0]!.startToMergeMedianSec).toBeNull();
+    expect(parsed.rows[0]!.waitMedianSec).toBeNull();
+    expect(parsed.rows[1]!.startToMergeMedianSec).toBeUndefined();
+  });
+
   it("still rejects a row without its Phase 1 fields", () => {
     expect(() => checkHistory({ source: null, generatedAt: "2026-12-05T10:00:00Z", days: 7, rows: [{ day: "2026-12-04" }] }, "")).toThrow(/rows\[0\]/);
     expect(() => checkHistory({ source: null, generatedAt: "2026-12-05T10:00:00Z", days: 7, rows: [row("yesterday")] }, "")).toThrow(/date/);
@@ -172,6 +180,15 @@ describe("the tiles", () => {
     expect(t.headline).toBe("20m");
     expect(t.detail).toBe("Median of each day's median · 3h 10m in all");
     expect(t.points.at(-1)).toMatchObject({ value: 3600, text: "2026-12-05: 1h 0m" });
+  });
+
+  it("show — rather than not available when the feed sends null medians", () => {
+    const rows = [row("2026-12-05", { startToMergeMedianSec: null, waitMedianSec: null })];
+    for (const key of ["startToMerge", "waiting"] as const) {
+      const t = tile(rows, key);
+      expect(t.available).toBe(true);
+      expect(t.headline).toBe("—");
+    }
   });
 
   it("show start to merge, and first-pass merges as a share of the merges that carry the count", () => {
@@ -386,15 +403,19 @@ function net(history: unknown | "404" | "down") {
 }
 
 describe("endDay", () => {
-  it("ends on the machine's local date, not UTC's, so an evening west of UTC adds no empty day", () => {
-    // 2026-12-06T02:00Z is the evening of the 5th in Chicago (the tests' time zone).
-    const evening = Date.parse("2026-12-06T02:00:00Z");
-    expect(endDay([row("2026-12-05")], evening)).toBe("2026-12-05");
-    expect(endDay([], evening)).toBe("2026-12-05");
+  it("ends on the newest row's day, so a machine ahead of the feed host adds no empty day", () => {
+    // 2026-12-07T02:00Z is already the 7th in UTC-ahead zones; the feed's newest day is the 5th.
+    const ahead = Date.parse("2026-12-07T20:00:00Z");
+    expect(endDay([row("2026-12-04"), row("2026-12-05")], ahead)).toBe("2026-12-05");
   });
 
-  it("still takes a newer row from a feed ahead of this machine", () => {
+  it("takes a newer row from a feed ahead of this machine", () => {
     expect(endDay([row("2026-12-07")], NOW)).toBe("2026-12-07");
+  });
+
+  it("falls back to this machine's local date with no rows", () => {
+    const evening = Date.parse("2026-12-06T02:00:00Z"); // the evening of the 5th in Chicago
+    expect(endDay([], evening)).toBe("2026-12-05");
   });
 });
 

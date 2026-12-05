@@ -5,4 +5,4 @@
 - **Rejected:** Leaving the page reachable by URL only; and waiting for C-2, which this issue isn't blocked by.
 - **Decided by:** Claude
 - **Approved by:** None
-- **Evidence:** Issue #188, `docs/plans/console-phase-2.md` (C-2, C-6)
+- **Evidence:** Issue #188, PR #192, `docs/plans/console-phase-2.md` (C-2, C-6)

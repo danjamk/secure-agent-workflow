@@ -5,4 +5,4 @@
 - **Rejected:** Mapping a chip to a source, which a project doesn't follow. A weighted median, which needs counts the feed doesn't send.
 - **Decided by:** Claude
 - **Approved by:** None
-- **Evidence:** Issue #188, `console/src/history-model.ts`
+- **Evidence:** Issue #188, PR #192, `console/src/history-model.ts`

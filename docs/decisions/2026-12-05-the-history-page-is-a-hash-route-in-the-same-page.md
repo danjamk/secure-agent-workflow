@@ -5,4 +5,4 @@
 - **Rejected:** A second HTML file, and a path such as `/history`, which the static host would need to know about.
 - **Decided by:** Claude
 - **Approved by:** None
-- **Evidence:** Issue #188, `.github/self-tier-map.yml`
+- **Evidence:** Issue #188, PR #192, `.github/self-tier-map.yml`

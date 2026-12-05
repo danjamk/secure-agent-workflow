@@ -59,17 +59,18 @@ const localDayOf = (ms: number) => {
 
 /**
  * The `count` days ending at `end`, oldest first. The feed's days are the host's local
- * dates; the end is the later of today's local date and the newest row, so a feed
- * ahead of this machine never has its newest day cut off, and a machine west of UTC
- * doesn't end the range on a day that hasn't started for the feed.
+ * dates, and this machine can't tell which zone the host is in, so the end is the newest
+ * row's day: a machine ahead of the host never adds a day that hasn't started for it, and
+ * a host ahead of the machine never has its newest day cut off.
  */
 export function dayList(end: string, count: number): string[] {
   const last = Date.parse(`${end}T00:00:00Z`);
   return Array.from({ length: count }, (_, i) => dayOf(last - (count - 1 - i) * DAY_MS));
 }
 
+/** The newest row's day; with no rows, this machine's local date. */
 export function endDay(rows: HistoryRow[], now: number): string {
-  return rows.reduce((end, r) => (r.day > end ? r.day : end), localDayOf(now));
+  return rows.length === 0 ? localDayOf(now) : rows.reduce((end, r) => (r.day > end ? r.day : end), rows[0]!.day);
 }
 
 // ---- Scope ----------------------------------------------------------------
@@ -125,6 +126,9 @@ type DayFigures = {
   startToMerge: number | null;
   waitMedian: number | null;
   waitTotal: number | null;
+  /** Whether any row of the day carries the field, even as null (sent, no value). */
+  startSent: boolean;
+  waitSent: boolean;
 };
 
 function median(values: number[]): number | null {
@@ -155,6 +159,8 @@ function figures(day: string, rows: HistoryRow[]): DayFigures {
     startToMerge: median(defined(rows.map((r) => r.startToMergeMedianSec))),
     waitMedian: median(defined(rows.map((r) => r.waitMedianSec))),
     waitTotal: rows.some((r) => r.waitTotalSec !== undefined) ? sum(defined(rows.map((r) => r.waitTotalSec))) : null,
+    startSent: rows.some((r) => r.startToMergeMedianSec !== undefined),
+    waitSent: rows.some((r) => r.waitMedianSec !== undefined || r.waitTotalSec !== undefined),
   };
 }
 
@@ -200,9 +206,8 @@ export function tiles(rows: HistoryRow[], range: Range, end: string): Tile[] {
   const waitTotals = defined(inRange.map((d) => d.waitTotal));
   const firstPassOf = sum(inRange.map((d) => d.firstPassOf));
   const firstPass = sum(inRange.map((d) => d.firstPass));
-  const hasField = (pick: (d: DayFigures) => number | null) => inRange.some((d) => pick(d) !== null);
-  const startHas = hasField((d) => d.startToMerge);
-  const waitHas = hasField((d) => d.waitMedian) || hasField((d) => d.waitTotal);
+  const startHas = inRange.some((d) => d.startSent);
+  const waitHas = inRange.some((d) => d.waitSent);
   const firstPassHas = inRange.some((d) => d.hasFirstPass);
 
   const startMedian = median(startMedians);
