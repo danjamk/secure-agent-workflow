@@ -224,4 +224,16 @@ describe("the data client", () => {
     runs.runs[0].source = "factory";
     expect((await getRuns(undefined, serve(runs).fetchFn)).runs[0]?.source).toBe("factory");
   });
+
+  it("accepts `controls.check`, and a feed without it", async () => {
+    const withCheck = clone(working.factory) as Record<string, any>;
+    withCheck.controls = { pause: true, resume: true, check: true };
+    expect((await getFactory(serve(withCheck).fetchFn)).controls).toEqual({ pause: true, resume: true, check: true });
+    const older = clone(working.factory) as Record<string, any>;
+    older.controls = { pause: true, resume: true };
+    expect((await getFactory(serve(older).fetchFn)).controls).toEqual({ pause: true, resume: true });
+    const bad = clone(working.factory) as Record<string, any>;
+    bad.controls = { pause: true, resume: true, check: "yes" };
+    expect(await apiError(getFactory(serve(bad).fetchFn))).toMatchObject({ kind: "shape", path: "controls.check" });
+  });
 });

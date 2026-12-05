@@ -112,7 +112,8 @@ export type Usage = { lastLimitHit: LimitHit | null };
 
 export type WaitReasonKind = "blocker" | "area_lock" | "slot" | "spend" | "paused" | "other";
 
-export type Controls = { pause: boolean; resume: boolean };
+/** `check` is optional: a feed older than ADR-013's addition has no such route, which reads as false. */
+export type Controls = { pause: boolean; resume: boolean; check?: boolean };
 
 export type SourceSummary = {
   source: string;
@@ -269,7 +270,7 @@ const operator = record<Operator>({ email: str, login: str });
 const origin = { source: nullable(str), host: nullable(str) };
 const issueLink = record<Factory["queue"][number]["issue"]>({ number: int, title: str, url: str });
 const slots = record<Factory["slots"]>({ used: int, cap: int });
-const controls = record<Controls>({ pause: bool, resume: bool });
+const controls = record<Controls>({ pause: bool, resume: bool, check: optional(bool) });
 
 const waitingItem = record<WaitingItem>({
   source: optional(str),
@@ -447,6 +448,7 @@ export const routes = {
   stop: (repo: string, issue: number) => `api/runs/${encodeURIComponent(repo)}/${issue}/stop`,
   pause: "api/pause",
   resume: "api/resume",
+  check: "api/check",
 } as const;
 
 export function getWaiting(fetchFn: Fetch = defaultFetch): Promise<Waiting> {
@@ -488,4 +490,27 @@ export function setQueue(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+}
+
+/**
+ * Asks a source's dispatcher to look for ready work now. It changes nothing
+ * but timing, so it isn't a hold. `source` is required on a combined feed and
+ * left out when the feed names none. Only when `controls.check` is true. The
+ * body of the 202 is not read: the feed's own `generatedAt` shows the pass.
+ */
+export async function checkNow(source: string | null, fetchFn: Fetch = defaultFetch): Promise<void> {
+  const url = routes.check;
+  let response: Response;
+  try {
+    response = await fetchFn(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(source === null ? {} : { source }),
+    });
+  } catch (error) {
+    throw new ApiError("network", url, error instanceof Error ? error.message : String(error));
+  }
+  if (response.status !== 202 && response.status !== 200) {
+    throw new ApiError("status", url, `expected 202, got ${response.status}`, response.status);
+  }
 }

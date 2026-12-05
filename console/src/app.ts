@@ -17,6 +17,7 @@
 import { runsChart } from "./chart.js";
 import { loadVersion, versionFooter, type VersionInfo } from "./version.js";
 import { getFactory, getRuns, getWaiting, type Factory, type Fetch, type Run, type Runs, type Waiting } from "./api.js";
+import { createCheckController } from "./check.js";
 import { createQueueController, feedQueues, type QueueView } from "./controls.js";
 import {
   alarmCard,
@@ -24,6 +25,7 @@ import {
   bulletBar,
   feedStatus,
   issueRef,
+  key,
   issueLink,
   issueLinkWithHover,
   logView,
@@ -264,7 +266,7 @@ export function repoCount(s: Snapshot): number {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-function header(s: Snapshot | null, feed: FeedState, layout: Layout): HTMLElement {
+function header(s: Snapshot | null, feed: FeedState, layout: Layout, queues: QueueView): HTMLElement {
   const lost = feed.state === "lost";
   const pager = layout === "pager";
   const name = css(el("span", {}, "Operator console"), {
@@ -299,6 +301,7 @@ function header(s: Snapshot | null, feed: FeedState, layout: Layout): HTMLElemen
     if (left !== null) append(right, css(el("span", { attrs: { "data-part": "cross-note" } }, left), { ...MONO, color: "var(--blocked)" }));
   }
   append(right, feedStatus(feed, { clock: true }));
+  append(right, queues.refresh());
   if (s) append(right, css(mono(`@${s.factory.operator.login}`, "var(--text-3)"), pager ? { "font-size": "11px" } : {}));
   append(head, right);
   return head;
@@ -731,7 +734,14 @@ function sourcePanel(s: Snapshot, panel: QueuePanel, feed: FeedState, now: numbe
   if (error !== null) notes.push(stopNote(error, true));
   else if (offered.blocked !== null) notes.push(stopNote(offered.blocked, false));
   for (const note of notes) (note as HTMLElement).setAttribute("data-part", "queue-note");
-  const actions = control === null && notes.length === 0 ? null : css(el("div", { attrs: { "data-part": "source-actions" } }, control, ...notes), { display: "flex", "flex-direction": "column", "align-items": "flex-start", gap: "8px" });
+  const check = queues.check.button(panel);
+  const checkError = queues.check.error(panel);
+  if (checkError !== null) {
+    const note = stopNote(checkError, true);
+    note.setAttribute("data-part", "check-note");
+    notes.push(note);
+  }
+  const actions = control === null && check === null && notes.length === 0 ? null : css(el("div", { attrs: { "data-part": "source-actions" } }, control, check, ...notes), { display: "flex", "flex-direction": "column", "align-items": "flex-start", gap: "8px" });
 
   return css(el("article", { class: "oc-panel", attrs: { "data-part": "source-panel", "data-source": panel.source ?? "", "data-feed": own.state, "aria-label": name } }, head, content, actions), {
     padding: "14px",
@@ -904,7 +914,7 @@ function waitingForFeed(feed: FeedState): HTMLElement {
  * under it, and the runs column beside them.
  */
 export function renderDesktop(s: Snapshot | null, feed: FeedState, now: number, stops: StopView = feedStops, columns: Columns = "three", queues: QueueView = feedQueues): HTMLElement {
-  const root = page(header(s, feed, "desktop"), bannerRow(s, feed, "desktop"));
+  const root = page(header(s, feed, "desktop", queues), bannerRow(s, feed, "desktop"));
   root.setAttribute("data-layout", "desktop");
   root.setAttribute("data-columns", columns);
   if (s === null) {
@@ -1147,7 +1157,7 @@ function pagerRuns(s: Snapshot, feed: FeedState, now: number, stops: StopView): 
  * strip stacked. Its own layout, from the same view model as the control room.
  */
 export function renderPager(s: Snapshot | null, feed: FeedState, now: number, stops: StopView = feedStops, queues: QueueView = feedQueues): HTMLElement {
-  const root = page(header(s, feed, "pager"), pagerNotice(s, feed));
+  const root = page(header(s, feed, "pager", queues), pagerNotice(s, feed));
   root.setAttribute("data-layout", "pager");
   css(root, { width: "100%", "max-width": "100%", "overflow-x": "hidden" });
   if (s === null) {
@@ -1270,6 +1280,8 @@ export function startApp(options: AppOptions): App {
   /** The same for the factory, when a pause or resume poll reads it. */
   let factoryAdoptions = 0;
   let version: VersionInfo | null = null;
+  /** A refresh is in flight: the header's Refresh waits. */
+  let inFlight = false;
 
   const layout = (): Layout => (media.matches ? "pager" : "desktop");
   const columns = (): Columns => (wideMedia.matches ? "three" : "two");
@@ -1295,16 +1307,42 @@ export function startApp(options: AppOptions): App {
     fetch: fetchFn,
     find: (source) => (snapshot === null ? undefined : queuePanels(snapshot.factory).find((p) => p.source === source)),
     lost: () => feed().state === "lost",
-    adopt(factory) {
-      if (snapshot === null) return;
-      snapshot = { ...snapshot, factory };
-      factoryAdoptions++;
-      lastBody = JSON.stringify([snapshot.waiting, snapshot.runs, factory]);
-      dataVersion++;
-      render();
-    },
+    adopt: adoptFactory,
     changed: () => render(true),
   });
+
+  /** A poll read a newer factory than the page has: take it. */
+  function adoptFactory(factory: Factory): void {
+    if (snapshot === null) return;
+    snapshot = { ...snapshot, factory };
+    factoryAdoptions++;
+    lastBody = JSON.stringify([snapshot.waiting, snapshot.runs, factory]);
+    dataVersion++;
+    checks.reconcile();
+    render();
+  }
+
+  const checks = createCheckController({
+    root,
+    fetch: fetchFn,
+    find: (source) => (snapshot === null ? undefined : queuePanels(snapshot.factory).find((p) => p.source === source)),
+    adopt: adoptFactory,
+    changed: () => render(true),
+  });
+
+  /** What the renderers read: the queue controller's view, plus Check now and Refresh. */
+  const views: QueueView = {
+    ...queues.view,
+    check: checks.view,
+    refresh() {
+      const button = key(inFlight ? "Refreshing…" : "Refresh", { disabled: inFlight });
+      button.classList.add("oc-key--chip");
+      button.setAttribute("data-part", "refresh");
+      button.setAttribute("aria-label", inFlight ? "Refreshing the feeds" : "Refresh the feeds now");
+      if (inFlight) button.setAttribute("aria-busy", "true");
+      return button;
+    },
+  };
 
   const feed = (): FeedState =>
     feedState({
@@ -1322,7 +1360,7 @@ export function startApp(options: AppOptions): App {
   function render(force = false): void {
     const t = now();
     const f = feed();
-    const key = JSON.stringify([layout(), columns(), f.state, Math.floor(t / MINUTE), dataVersion, version]);
+    const key = JSON.stringify([layout(), columns(), f.state, Math.floor(t / MINUTE), dataVersion, version, inFlight]);
     if (!force && key === renderedKey) {
       if (f.state === "lost") {
         const chip = root.querySelector(".oc-header .oc-feed");
@@ -1340,7 +1378,7 @@ export function startApp(options: AppOptions): App {
     const focusables = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)];
     const focused = focusables.indexOf(document.activeElement as HTMLElement);
 
-    const view = layout() === "pager" ? renderPager(snapshot, f, t, stops.view, queues.view) : renderDesktop(snapshot, f, t, stops.view, columns(), queues.view);
+    const view = layout() === "pager" ? renderPager(snapshot, f, t, stops.view, views) : renderDesktop(snapshot, f, t, stops.view, columns(), views);
     // The pager has no issue hover cards (desktop only), but its API-equivalent captions open theirs the same way.
     wireHoverCards(view);
     root.replaceChildren(view, ...(version === null ? [] : [versionFooter(version)]));
@@ -1350,6 +1388,7 @@ export function startApp(options: AppOptions): App {
   }
 
   async function refresh(): Promise<void> {
+    inFlight = true;
     const adoptedBefore = adoptions;
     const factoryBefore = factoryAdoptions;
     try {
@@ -1368,9 +1407,11 @@ export function startApp(options: AppOptions): App {
       }
       stops.reconcile();
       queues.reconcile();
+      checks.reconcile();
     } catch {
       // Keep the last good snapshot. The feed state turns lost after 30 s.
     }
+    inFlight = false;
     if (!stopped) render();
   }
 
@@ -1379,6 +1420,21 @@ export function startApp(options: AppOptions): App {
       if (!stopped) refreshTimer = setTimeout(loop, REFRESH_MS);
     });
   }
+
+  /** The header's Refresh: reload the three feeds now and restart the 15 s timer. */
+  function refreshNow(): void {
+    if (stopped || inFlight) return;
+    if (refreshTimer !== undefined) clearTimeout(refreshTimer);
+    refreshTimer = undefined;
+    inFlight = true;
+    render(true);
+    loop();
+  }
+  const onRefresh = (event: Event) => {
+    const target = event.target;
+    if (target instanceof Element && target.closest('button[data-part="refresh"]')) refreshNow();
+  };
+  root.addEventListener("click", onRefresh);
 
   const ticker = setInterval(() => {
     if (!stopped) render();
@@ -1404,6 +1460,8 @@ export function startApp(options: AppOptions): App {
       stopped = true;
       stops.destroy();
       queues.destroy();
+      checks.destroy();
+      root.removeEventListener("click", onRefresh);
       clearInterval(ticker);
       if (refreshTimer !== undefined) clearTimeout(refreshTimer);
     },

@@ -562,7 +562,7 @@ export type QueuePanel = Omit<SourceSummary, "source" | "stale" | "controls"> & 
  */
 export function queuePanels(factory: Factory): QueuePanel[] {
   if (factory.sources !== null) return factory.sources;
-  if (!factory.controls.pause && !factory.controls.resume) return [];
+  if (!factory.controls.pause && !factory.controls.resume && factory.controls.check !== true) return [];
   const { source, host, generatedAt, pause, spend, slots, queued, controls } = factory;
   return [{ source, host, generatedAt, stale: false, pause, spend: { todayUsd: spend.todayUsd, limitUsd: spend.limitUsd, paused: spend.paused, resetsAt: spend.resetsAt }, slots, queued, controls }];
 }

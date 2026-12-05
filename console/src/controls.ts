@@ -18,6 +18,7 @@
  * The page re-renders from data, so the hold's state lives here, outside the
  * DOM. Events are delegated from the root, which survives every re-render.
  */
+import { feedChecks, type CheckView } from "./check.js";
 import { ApiError, getFactory, setQueue, type Factory, type Fetch } from "./api.js";
 import { queueControl, type QueueControlState, type QueueKind } from "./components.js";
 import { el } from "./dom.js";
@@ -57,6 +58,10 @@ export type QueueView = {
   error(panel: QueuePanel): string | null;
   /** "Pausing…", "Resuming…", or what the feed showed after the change; null when there is nothing to add. */
   status(panel: QueuePanel): string | null;
+  /** Check now: the panel's button, or null without `controls.check`. */
+  check: CheckView;
+  /** The header's Refresh key; null when the page offers none (the feed alone). */
+  refresh: () => HTMLButtonElement | null;
 };
 
 /** The source's pause as text, to see it change; null when a combined feed has no such source. */
@@ -79,6 +84,8 @@ function viewOf(locals: ReadonlyMap<string, Local>): QueueView {
   const localOf = (panel: QueuePanel) => locals.get(queueKey(panel.source));
   const name = (panel: QueuePanel) => panel.source ?? "the queue";
   return {
+    check: feedChecks,
+    refresh: () => null,
     control(panel, lost, options = {}) {
       const local = localOf(panel);
       const offered = queueAction(panel, lost);
