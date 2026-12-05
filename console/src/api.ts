@@ -102,6 +102,8 @@ export type Run = {
   stoppedBy: string | null;
   stoppedAt: string | null;
   stopSteps: Array<{ step: StopStepName; at: string }>;
+  /** Phase 2: where the run is, such as "implementing" or "checks". Absent on an older feed. */
+  stage?: string;
 };
 
 /** GET api/runs?since=<time> */
@@ -403,6 +405,7 @@ const run = record<Run>({
   stopSteps: list(
     record<Run["stopSteps"][number]>({ step: oneOf("requested", "token_revoked", "sandbox_torn_down"), at: time }),
   ),
+  stage: tolerant(str),
 });
 
 export const checkRuns = record<Runs>({ ...origin, generatedAt: time, operator, runs: list(run) });
