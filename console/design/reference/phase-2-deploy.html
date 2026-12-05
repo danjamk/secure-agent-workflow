@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase 2: deploy panel states</title>
+<script src="./phase-2.js"></script>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<style>
+  body { background: var(--chassis-bottom); }
+  main { padding: 20px 28px 32px; display: flex; flex-direction: column; gap: 20px; max-width: 1384px; }
+  .board-note { font: 400 12px/1.4 var(--font-mono); color: var(--text-3); margin: 0 0 -10px; }
+  @media (max-width: 699px) { main { padding: 12px; } }
+</style>
+</head>
+<body>
+<main>
+  <p class="board-note">A. Deploying (Kit dispatcher, step 4 of 6), Update all held at 62%, an end state of each kind</p>
+  <section class="oc-panel oc-deploy" aria-labelledby="dep-a">
+    <div class="oc-sect"><span class="oc-cap" id="dep-a">DEPLOYS</span><span class="oc-sect__end" style="display: flex; align-items: center; gap: 12px;">1 deploying · 1 ready
+      <button class="oc-key oc-key--primary oc-key--sm oc-hold" type="button" aria-label="Hold to update all, 62%"><svg class="oc-hold__ring" viewBox="0 0 20 20"><circle class="track" cx="10" cy="10" r="8"/><circle class="fill" cx="10" cy="10" r="8" stroke-dasharray="50.3" stroke-dashoffset="19.1"/></svg>Keep holding · 62%</button></span></div>
+    <div class="oc-deploy__table">
+      <span class="oc-deploy__th">Component</span><span class="oc-deploy__th oc-deploy__c-running">Running</span><span class="oc-deploy__th oc-deploy__c-ready">Ready</span><span class="oc-deploy__th">State</span><span class="oc-deploy__th"></span>
+
+      <span class="oc-deploy__td oc-deploy__td--name" style="border-bottom: 0;">Kit dispatcher<span class="oc-deploy__sub">3b7e0a1 → 8f21c4d</span></span>
+      <span class="oc-deploy__td oc-deploy__c-running" style="border-bottom: 0;"><span class="oc-sha">3b7e0a1</span></span>
+      <span class="oc-deploy__td oc-deploy__c-ready" style="border-bottom: 0;"><span class="oc-sha">8f21c4d</span> started 14:40 by @danjamk</span>
+      <span class="oc-deploy__td" style="border-bottom: 0;"><span class="oc-dstate oc-dstate--deploying">deploying</span></span>
+      <span class="oc-deploy__td oc-deploy__td--end" style="border-bottom: 0;"><span class="oc-ver">1m 12s</span></span>
+      <div class="oc-steps" aria-live="polite">
+        <span class="oc-step oc-step--done">fetching <small>14:40:02</small></span>
+        <span class="oc-step oc-step--done">checks verified <small>14:40:09</small></span>
+        <span class="oc-step oc-step--done">installing <small>14:40:31</small></span>
+        <span class="oc-step oc-step--now" style="--p: 40%;">waiting for runs <small>kit #244 · 18m</small></span>
+        <span class="oc-step">restarting</span>
+        <span class="oc-step">healthy</span>
+      </div>
+
+      <span class="oc-deploy__td oc-deploy__td--name" style="border-bottom: 0;">Acme dispatcher<span class="oc-deploy__sub">9c41d2e · rolled back 11:38</span></span>
+      <span class="oc-deploy__td oc-deploy__c-running" style="border-bottom: 0;"><span class="oc-sha">9c41d2e</span></span>
+      <span class="oc-deploy__td oc-deploy__c-ready" style="border-bottom: 0;"><span class="oc-sha oc-sha--dim">a51f9e3</span> rolled back 11:38</span>
+      <span class="oc-deploy__td" style="border-bottom: 0;"><span class="oc-dstate oc-dstate--rolledback">rolled back</span></span>
+      <span class="oc-deploy__td oc-deploy__td--end" style="border-bottom: 0;"></span>
+      <div class="oc-deploy__note">Rolled back to 9c41d2e: health check failed 30s after restart. a51f9e3 stays unready until a newer build passes checks.</div>
+
+      <span class="oc-deploy__td oc-deploy__td--name" style="border-bottom: 0;">Factory dispatcher<span class="oc-deploy__sub">8f21c4d · deployed 14:31</span></span>
+      <span class="oc-deploy__td oc-deploy__c-running" style="border-bottom: 0;"><span class="oc-sha">8f21c4d</span></span>
+      <span class="oc-deploy__td oc-deploy__c-ready" style="border-bottom: 0;"><span class="oc-sha oc-sha--dim">—</span></span>
+      <span class="oc-deploy__td" style="border-bottom: 0;"><span class="oc-dstate oc-dstate--current">current</span></span>
+      <span class="oc-deploy__td oc-deploy__td--end" style="border-bottom: 0;"></span>
+      <div class="oc-deploy__note">Deployed 8f21c4d at 14:31, healthy in 41s.</div>
+
+      <span class="oc-deploy__td oc-deploy__td--name">Console server<span class="oc-deploy__sub">4799384 → 8f21c4d · checks not verified</span></span>
+      <span class="oc-deploy__td oc-deploy__c-running"><span class="oc-sha">4799384</span></span>
+      <span class="oc-deploy__td oc-deploy__c-ready"><span class="oc-sha oc-sha--dim">8f21c4d</span> checks not verified</span>
+      <span class="oc-deploy__td"><span class="oc-dstate oc-dstate--failed">failed</span></span>
+      <span class="oc-deploy__td oc-deploy__td--end"><a class="oc-key oc-key--out oc-key--sm" href="#">Checks</a></span>
+    </div>
+  </section>
+
+  <p class="board-note">B. Nothing to deploy: the panel collapses to one line</p>
+  <section class="oc-panel oc-deploy" style="padding-top: 12px; padding-bottom: 12px;">
+    <div class="oc-sect" style="margin: 0;"><span class="oc-cap">DEPLOYS</span><span class="oc-sect__end">4 components current · <a class="oc-link" href="#" style="font-size: 12px; min-height: 0;">Show</a></span></div>
+  </section>
+
+  <p class="board-note">C. The deployer is there but this operator can't use it (deploy.available false): versions only, no hold keys</p>
+  <section class="oc-panel oc-deploy" style="padding-top: 12px; padding-bottom: 12px;">
+    <div class="oc-sect" style="margin: 0;"><span class="oc-cap">DEPLOYS</span><span class="oc-sect__end">1 ready · deploy from the host: <span class="oc-mono">dx deploy</span></span></div>
+  </section>
+</main>
+</body>
+</html>
