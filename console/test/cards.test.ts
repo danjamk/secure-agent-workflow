@@ -117,6 +117,11 @@ describe("deploy records", () => {
     expect(recentCards(full, { now: NOW, deploy, limit: 2 })).toMatchObject({ more: 1 });
   });
 
+  it("leaves out runs that haven't started, waiting included", () => {
+    const held = { ...full[0]!, id: "held", state: "waiting" } as Run;
+    expect(recentCards([held], { now: NOW }).cards).toHaveLength(0);
+  });
+
   it("still renders with no deploy block", () => {
     expect(recentCards(full, { now: NOW }).cards).toHaveLength(2);
   });

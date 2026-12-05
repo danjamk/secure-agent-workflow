@@ -104,8 +104,8 @@ export const BADGES = {
 
 /**
  * How a finished run ended. Merged and failed are the feed's states; a stopped
- * run counts as failed. A run that ended in any other state (blocked, in review,
- * waiting) was handed back to the operator, so it reads as sent back.
+ * run counts as failed. A run that ended in any other state (blocked, in review)
+ * was handed back to the operator, so it reads as sent back.
  */
 export function badgeOf(run: Run): Badge {
   switch (run.state) {
@@ -162,7 +162,7 @@ export type RecentOptions = { now: number; deploy?: Deploy | undefined; limit?: 
 export function recentCards(runs: Run[], options: RecentOptions): { cards: HTMLElement[]; more: number } {
   const entries: Array<{ at: number; make: () => HTMLElement }> = [];
   for (const run of runs) {
-    if (run.state === "running" || run.state === "queued") continue;
+    if (run.state === "running" || run.state === "queued" || run.state === "waiting") continue;
     const at = Date.parse(run.endedAt ?? run.stoppedAt ?? run.startedAt);
     entries.push({ at, make: () => recentCard(run, options) });
   }
