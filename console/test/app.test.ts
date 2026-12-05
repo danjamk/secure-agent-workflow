@@ -608,6 +608,36 @@ describe("the app shell", () => {
     app.stop();
   });
 
+  it("keeps focus on the chosen scope chip when the header's Check now comes or goes with the scope", async () => {
+    vi.useFakeTimers({ now: START });
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    const net = feedFetch("phase2-full");
+    // The factory's own source offers no Check now, so its chip drops the button and the others bring it back.
+    const fetch: Fetch = async (url) => {
+      const res = await net.fetch(url);
+      if (!url.startsWith("api/factory")) return res;
+      const body = (await res.json()) as { sources?: { source: string; controls?: Record<string, boolean> }[] };
+      for (const src of body.sources ?? []) if (src.source === "factory") src.controls = { ...src.controls, check: false };
+      return new Response(JSON.stringify(body), { status: 200 });
+    };
+    const app = startApp({ root, fetch, matchMedia: () => media(false) });
+    await vi.advanceTimersByTimeAsync(0);
+    const keys = [...root.querySelectorAll<HTMLElement>("[data-scope]")].map((b) => b.getAttribute("data-scope")!);
+    expect(keys.length).toBeGreaterThan(2);
+    const seen = new Set<boolean>();
+    for (const key of keys) {
+      root.querySelector<HTMLElement>(`[data-scope="${key}"]`)!.focus();
+      root.querySelector<HTMLElement>(`[data-scope="${key}"]`)!.click();
+      await vi.advanceTimersByTimeAsync(0);
+      seen.add(root.querySelector('[data-part="check-scope"]') !== null);
+      expect((document.activeElement as HTMLElement).getAttribute("data-scope")).toBe(key);
+    }
+    app.stop();
+    // Guard the test itself: it only proves anything if Check now did come or go along the way.
+    expect(seen.size).toBe(2);
+  });
+
   it("switches to the pager below 760px wide", async () => {
     const { root, m, app } = await boot(false);
     expect(app.layout()).toBe("desktop");

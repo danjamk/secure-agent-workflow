@@ -1300,6 +1300,36 @@ export type App = {
 /** Which focusable element had focus, by position, so a re-render can put it back. */
 const FOCUSABLE = "a[href], button, [tabindex]";
 
+/**
+ * A focusable element's identity: its tag, data-* attributes and href. Elements
+ * can come and go before it (the header's Check now follows the scope), so a
+ * position among all focusables would land on a neighbour.
+ */
+function focusIdentity(el: HTMLElement): string {
+  const data = [...el.attributes]
+    .filter((a) => a.name.startsWith("data-") || a.name === "href")
+    // The header's Check now lists the sources in scope, which changes with the chip.
+    .map((a) => (a.name === "data-check-sources" ? a.name : `${a.name}=${a.value}`))
+    .sort();
+  return `${el.tagName}|${data.join("|")}`;
+}
+
+/** The focused element as an identity and its place among elements sharing it. */
+function focusMark(root: HTMLElement): { id: string; nth: number; index: number } | null {
+  const active = document.activeElement as HTMLElement | null;
+  const focusables = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)];
+  const index = active ? focusables.indexOf(active) : -1;
+  if (!active || index < 0) return null;
+  const id = focusIdentity(active);
+  return { id, nth: focusables.slice(0, index).filter((f) => focusIdentity(f) === id).length, index };
+}
+
+function restoreFocus(root: HTMLElement, mark: { id: string; nth: number; index: number }): void {
+  const focusables = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)];
+  const same = focusables.filter((f) => focusIdentity(f) === mark.id);
+  (same[mark.nth] ?? same[same.length - 1] ?? focusables[mark.index])?.focus();
+}
+
 export function startApp(options: AppOptions): App {
   const { root } = options;
   const now = options.now ?? (() => Date.now());
@@ -1419,8 +1449,7 @@ export function startApp(options: AppOptions): App {
     }
     // A hold under way keeps its buttons: the page draws again when it ends.
     if (stops.holding() || queues.holding()) return;
-    const focusables = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)];
-    const focused = focusables.indexOf(document.activeElement as HTMLElement);
+    const mark = focusMark(root);
 
     const view = layout() === "pager" ? renderPager(snapshot, f, t, stops.view, views, scope) : renderDesktop(snapshot, f, t, stops.view, columns(), views, scope);
     // The pager has no issue hover cards (desktop only), but its API-equivalent captions open theirs the same way.
@@ -1428,7 +1457,7 @@ export function startApp(options: AppOptions): App {
     root.replaceChildren(view, ...(version === null ? [] : [versionFooter(version)]));
     renderedKey = key;
 
-    if (focused >= 0) root.querySelectorAll<HTMLElement>(FOCUSABLE)[focused]?.focus();
+    if (mark) restoreFocus(root, mark);
   }
 
   async function refresh(): Promise<void> {
