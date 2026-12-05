@@ -53,6 +53,8 @@ describe("the fixtures", () => {
       "idle-empty-queue",
       "paused-operator",
       "paused-spend",
+      "phase2-absent",
+      "phase2-full",
       "stopped",
       "stopping",
       "usage-by-source",
@@ -66,7 +68,13 @@ describe("the fixtures", () => {
 
   for (const [name, fixture] of Object.entries(fixtures)) {
     it(`parses ${name} whole, with nothing dropped`, () => {
-      expect(checkWaiting(fixture.waiting, "")).toEqual(fixture.waiting);
+      // The Phase 2 `action` string is read into `actionKind`; an object `action` stays put.
+      const asRead = JSON.parse(JSON.stringify(fixture.waiting)) as { items: Array<Record<string, unknown>> };
+      for (const item of asRead.items) {
+        if (typeof item.action === "string") item.actionKind = item.action;
+        if (typeof item.action === "string") delete item.action;
+      }
+      expect(checkWaiting(fixture.waiting, "")).toEqual(asRead);
       expect(checkRuns(fixture.runs, "")).toEqual(fixture.runs);
       expect(checkFactory(fixture.factory, "")).toEqual(fixture.factory);
     });
@@ -235,5 +243,85 @@ describe("the data client", () => {
     const bad = clone(working.factory) as Record<string, any>;
     bad.controls = { pause: true, resume: true, check: "yes" };
     expect(await apiError(getFactory(serve(bad).fetchFn))).toMatchObject({ kind: "shape", path: "controls.check" });
+  });
+});
+
+describe("the Phase 2 fields", () => {
+  const full = fixtures["phase2-full"]!;
+  const absent = fixtures["phase2-absent"]!;
+
+  it("parses a feed that carries every one", async () => {
+    const waiting = await getWaiting(serve(full.waiting).fetchFn);
+    expect(waiting.items.map((i) => i.actionKind)).toEqual(["answer", "merge", "unstick", "hands_on", "deploy", "plan"]);
+    expect(waiting.items[3]?.command).toEqual({
+      account: "factory",
+      host: "klondike",
+      lines: ["op run --env-file=.env.op -- ./rotate-preview-token.sh", "echo done"],
+    });
+    expect(waiting.items[0]).not.toHaveProperty("command");
+    const withNull = clone(full.waiting) as Record<string, any>;
+    withNull.items[0].command = null; // null reads as absent
+    expect((await getWaiting(serve(withNull).fetchFn)).items[0]).not.toHaveProperty("command");
+
+    const factory = await getFactory(serve(full.factory).fetchFn);
+    expect(factory.last24h).toEqual({ merged: 7, runsFinished: 11, sentBack: 2, failed: 1, costUsd: 58.4 });
+    expect(factory.projects?.map((p) => p.key)).toEqual(["factory", "reference", "testbed"]);
+    expect(factory.controls.check).toBe(true);
+    expect(factory.version).toBe("482c91d");
+    expect(factory.deploy?.available).toBe(true);
+    expect(factory.deploy?.components.map((c) => c.state)).toEqual(["ready", "current", "rolled_back"]);
+    expect(factory.deploy?.components[2]).toMatchObject({ source: null, by: "danjamk", note: expect.stringContaining("switched back") });
+    expect(factory.sources?.[0]?.last24h).toEqual({ merged: 3, runsFinished: 4, sentBack: 1, failed: 0, costUsd: 21.1 });
+  });
+
+  it("parses a feed that carries none, leaving each absent", async () => {
+    const waiting = await getWaiting(serve(absent.waiting).fetchFn);
+    for (const item of waiting.items) {
+      expect(item).not.toHaveProperty("actionKind");
+      expect(item).not.toHaveProperty("command");
+    }
+    const factory = await getFactory(serve(absent.factory).fetchFn);
+    for (const key of ["last24h", "projects", "version", "deploy"]) expect(factory).not.toHaveProperty(key);
+    expect(factory.controls).not.toHaveProperty("check");
+    expect(factory.sources?.[0]).not.toHaveProperty("last24h");
+  });
+
+  it("keeps diligence-kit 216's `action` object apart from the Phase 2 string", async () => {
+    const ranked = await getWaiting(serve(fixtures["waiting-ranked"]!.waiting).fetchFn);
+    for (const item of ranked.items) {
+      expect(item.action?.verb).toEqual(expect.any(String));
+      expect(item).not.toHaveProperty("actionKind");
+    }
+    const body = clone(full.waiting) as Record<string, any>;
+    const parsed = await getWaiting(serve(body).fetchFn);
+    expect(parsed.items[0]).not.toHaveProperty("action");
+    expect(parsed.items[0]?.actionKind).toBe("answer");
+  });
+
+  it("reads a value it doesn't know as absent, so a newer feed can't blank the page", async () => {
+    const waiting = clone(full.waiting) as Record<string, any>;
+    waiting.items[0].action = "teleport";
+    waiting.items[3].command = { account: "factory" }; // no host or lines
+    const parsed = await getWaiting(serve(waiting).fetchFn);
+    expect(parsed.items[0]).not.toHaveProperty("actionKind");
+    expect(parsed.items[3]).not.toHaveProperty("command");
+    expect(parsed.items[3]?.actionKind).toBe("hands_on");
+
+    const body = clone(full.factory) as Record<string, any>;
+    body.last24h = { merged: "seven" };
+    body.projects = "all of them";
+    body.version = 482;
+    body.deploy = { components: [{ key: "x", state: "melting" }], available: true };
+    body.sources[0].last24h = [];
+    const factory = await getFactory(serve(body).fetchFn);
+    for (const key of ["last24h", "projects", "version", "deploy"]) expect(factory).not.toHaveProperty(key);
+    expect(factory.sources?.[0]).not.toHaveProperty("last24h");
+    expect(factory.spend.todayUsd).toBe(23.06);
+  });
+
+  it("still holds the old fields to their contract", async () => {
+    const body = clone(full.factory) as Record<string, any>;
+    delete body.mergedToday;
+    expect(await apiError(getFactory(serve(body).fetchFn))).toMatchObject({ kind: "shape", path: "mergedToday" });
   });
 });

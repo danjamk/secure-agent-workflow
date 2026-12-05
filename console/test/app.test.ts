@@ -38,6 +38,8 @@ const NAMES = [
   "usage-session-hit",
   "usage-paused",
   "usage-by-source",
+  "phase2-full",
+  "phase2-absent",
 ];
 
 function rawFixture(name: string): Raw {
@@ -94,9 +96,9 @@ describe("the control room with each fixture", () => {
       expect(page.querySelectorAll('[data-section="waiting"] .oc-alarm')).toHaveLength(view.count);
       expect(runRows(page)).toHaveLength(Math.min(RUN_ROWS, s.runs.runs.length));
       expect(gaugeText(page)).toContain(`$${s.factory.spend.todayUsd.toFixed(2)}`);
-      // Never approve or merge in the console: no buttons but Stop and the gauge's face toggle.
+      // Never approve or merge in the console: no buttons but Stop, the gauge's face toggle and Check now.
       for (const b of page.querySelectorAll("button")) {
-        expect(b.classList.contains("oc-stop") || b.classList.contains("oc-seg__key") || b.closest(".oc-log") !== null).toBe(true);
+        expect(b.classList.contains("oc-stop") || b.classList.contains("oc-seg__key") || b.closest(".oc-log") !== null || b.hasAttribute("data-check-source")).toBe(true);
         expect(text(b)).not.toMatch(/approve|merge/i);
       }
       // Every link leaves for GitHub or is the run's log, relative to the page.

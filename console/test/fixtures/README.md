@@ -21,6 +21,8 @@ All times are on 2026-11-24, UTC. In every file, the runs' costs sum to `spend.t
 | `usage-paused.json` | `working` with the queue paused for `usage_limit` from 14:10 until 16:00, and that hit as the last one |
 | `usage-by-source.json` | `combined-running` with `spend.shareToday` across `factory` (57%), `source-b` (31%) and `source-c` (12%), and a weekly-limit hit from the day before |
 | `waiting-ranked.json` | `working` with five waiting items that carry `action` and `priority` (diligence-kit 216), in feed order 4, 2, 1, 3, 5, with mixed verbs and one `then` |
+| `phase2-full.json` | `combined-running` with six waiting items and every Phase 2 field (plan C-1): one item per `action` (answer, merge, unstick, hands_on, deploy, plan), a `command` on the hands-on and deploy items, `last24h` on the factory and each source, `projects` (Factory, Reference build, Testbed), `controls.check`, `version` and a `deploy` panel with a ready, a current and a rolled-back component |
+| `phase2-absent.json` | The same data with none of those fields, as a feed from before Phase 2 sends it |
 | `idle-empty-queue.json` | A single-source feed with nothing running and an empty queue |
 
 Names in them are placeholders: `source-b` and `source-c` stand for two other hosts' sources on a combined feed. `reference-build` stands for the reference build's repo, and `factory` on `devbox` for a local host's source.
