@@ -41,9 +41,9 @@ All additions are **optional fields**, so today's feeds still validate (the cons
 
 ```ts
 // GET /api/waiting: each item gains
-action?: "merge" | "answer" | "hands_on" | "unstick" | "deploy" | "plan";
+actionKind?: "merge" | "answer" | "hands_on" | "unstick" | "deploy" | "plan";  // `action` stays the #216 {verb, text, then} object
 command?: { account: string; host: string; lines: string[] } | null;  // hands_on and deploy
-// Without `action`, the console derives it: approval → merge, blocked → answer, failed → unstick.
+// Without `actionKind`, the console derives it: approval → merge, blocked → answer, failed → unstick.
 
 // GET /api/factory gains
 last24h?: { merged: number; runsFinished: number; sentBack: number; failed: number; costUsd: number };
