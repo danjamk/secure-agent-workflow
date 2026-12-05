@@ -31,6 +31,12 @@ export type CheckView = {
   button(panel: QueuePanel): HTMLButtonElement | null;
   /** The error from a rejected request, until the next click. */
   error(panel: QueuePanel): string | null;
+  /**
+   * The header's Check now: one button for every panel in `panels` (the sources in the chosen
+   * scope that offer a check), busy while any of them is. Null with none, so a feed that can't
+   * check shows no button.
+   */
+  scope(panels: QueuePanel[]): HTMLButtonElement | null;
 };
 
 function failure(error: unknown): string {
@@ -61,6 +67,22 @@ function viewOf(locals: ReadonlyMap<string, Local>): CheckView {
       const local = locals.get(keyOf(panel.source));
       return local?.kind === "failed" ? local.message : null;
     },
+    scope(panels) {
+      const offered = panels.filter((p) => p.controls.check === true);
+      if (offered.length === 0) return null;
+      const busy = offered.some((p) => {
+        const local = locals.get(keyOf(p.source));
+        return local?.kind === "sending" || local?.kind === "checking";
+      });
+      const button = key(busy ? "Checking…" : "Check now", { disabled: busy });
+      button.classList.add("oc-key--chip");
+      button.setAttribute("data-part", "check-scope");
+      button.setAttribute("data-check-sources", JSON.stringify(offered.map((p) => keyOf(p.source))));
+      const names = offered.map((p) => p.source ?? "the queue").join(", ");
+      button.setAttribute("aria-label", busy ? `Checking ${names} for ready work` : `Check ${names} for ready work now`);
+      if (busy) button.setAttribute("aria-busy", "true");
+      return button;
+    },
   };
 }
 
@@ -85,6 +107,7 @@ export type CheckController = {
 };
 
 const SELECTOR = "button[data-check-source]";
+const SCOPE_SELECTOR = "button[data-check-sources]";
 
 export function createCheckController(options: CheckOptions): CheckController {
   const { root } = options;
@@ -158,7 +181,22 @@ export function createCheckController(options: CheckOptions): CheckController {
     const source = button.getAttribute("data-check-source");
     void click(source === null || source === "" ? null : source);
   };
+  /** The header's Check now: one request for each source its scope covers. */
+  const onScopeClick = (event: Event) => {
+    const target = event.target;
+    const button = target instanceof Element ? target.closest<HTMLButtonElement>(SCOPE_SELECTOR) : null;
+    if (!button) return;
+    let sources: unknown;
+    try {
+      sources = JSON.parse(button.getAttribute("data-check-sources") ?? "[]");
+    } catch {
+      return;
+    }
+    if (!Array.isArray(sources)) return;
+    for (const source of sources) if (typeof source === "string") void click(source === "" ? null : source);
+  };
   root.addEventListener("click", onClick);
+  root.addEventListener("click", onScopeClick);
 
   return {
     view,
@@ -174,6 +212,7 @@ export function createCheckController(options: CheckOptions): CheckController {
       for (const timer of timers.values()) clearTimeout(timer);
       timers.clear();
       root.removeEventListener("click", onClick);
+      root.removeEventListener("click", onScopeClick);
     },
   };
 }

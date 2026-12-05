@@ -96,13 +96,14 @@ describe("the control room with each fixture", () => {
       expect(page.querySelectorAll('[data-section="waiting"] .oc-alarm')).toHaveLength(view.count);
       expect(runRows(page)).toHaveLength(Math.min(RUN_ROWS, s.runs.runs.length));
       expect(gaugeText(page)).toContain(`$${s.factory.spend.todayUsd.toFixed(2)}`);
-      // Never approve or merge in the console: no buttons but Stop, the gauge's face toggle and Check now.
+      // Never approve or merge in the console: no buttons but Stop, the gauge's face toggle, Check now and the scope chips.
       for (const b of page.querySelectorAll("button")) {
-        expect(b.classList.contains("oc-stop") || b.classList.contains("oc-seg__key") || b.closest(".oc-log") !== null || b.hasAttribute("data-check-source")).toBe(true);
+        const allowed = ["oc-stop", "oc-seg__key"].some((c) => b.classList.contains(c)) || b.closest(".oc-log") !== null;
+        expect(allowed || ["data-check-source", "data-check-sources", "data-scope"].some((a) => b.hasAttribute(a))).toBe(true);
         expect(text(b)).not.toMatch(/approve|merge/i);
       }
-      // Every link leaves for GitHub or is the run's log, relative to the page.
-      for (const a of page.querySelectorAll("a")) expect(a.getAttribute("href")).toMatch(/^(https:\/\/github\.com\/|api\/)/);
+      // Every link leaves for GitHub, is the run's log, or opens History, relative to the page.
+      for (const a of page.querySelectorAll("a")) expect(a.getAttribute("href")).toMatch(/^(https:\/\/github\.com\/|api\/|history\.html)/);
     });
   }
 });
