@@ -101,8 +101,8 @@ describe("the control room with each fixture", () => {
         expect(b.classList.contains("oc-stop") || b.classList.contains("oc-seg__key") || b.closest(".oc-log") !== null || b.hasAttribute("data-check-source")).toBe(true);
         expect(text(b)).not.toMatch(/approve|merge/i);
       }
-      // Every link leaves for GitHub or is the run's log, relative to the page.
-      for (const a of page.querySelectorAll("a")) expect(a.getAttribute("href")).toMatch(/^(https:\/\/github\.com\/|api\/)/);
+      // Every link leaves for GitHub, is the run's log relative to the page, or is the history page's hash.
+      for (const a of page.querySelectorAll("a")) expect(a.getAttribute("href")).toMatch(/^(https:\/\/github\.com\/|api\/|#history$)/);
     });
   }
 });

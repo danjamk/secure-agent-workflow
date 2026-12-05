@@ -220,6 +220,44 @@ export type Factory = Origin & {
   deploy?: Deploy;
 };
 
+/**
+ * One row of `GET api/history` (ADR-013): a source's day, and from Phase 2 on a repo's
+ * day too. `day` is the host's local date. Interrupted runs count in `runs` and
+ * `costUsd`, not in `failed`.
+ *
+ * Everything after `costPerMergedUsd` is optional (plan C-6, danjamk/devbox#94): a feed
+ * that doesn't send it still renders, and the tile it feeds says it isn't available yet.
+ */
+export type HistoryRow = {
+  source: string;
+  /** Present when the feed splits a source's day by repo; scope chips filter on it. */
+  repo?: string;
+  day: string; // YYYY-MM-DD
+  runs: number;
+  costUsd: number;
+  interrupted: number;
+  failed: number;
+  merged: number;
+  costPerMergedUsd: number | null;
+  /** Merges that needed no send-back, out of `merged`. */
+  firstPassMerged?: number;
+  /** The day's median from the first run's start to the merge, in seconds. */
+  startToMergeMedianSec?: number | null;
+  /** The day's median time an item waited on the operator, from `wait-record/1` lines. */
+  waitMedianSec?: number | null;
+  /** The day's total time items waited on the operator. */
+  waitTotalSec?: number;
+};
+
+/** GET api/history?days=<1-366>. Only feeds that keep history serve it; the others answer 404. */
+export type History = {
+  source: string | null;
+  generatedAt: string;
+  days: number;
+  rows: HistoryRow[];
+  note?: string; // e.g. "no history logs yet"
+};
+
 /** POST api/runs/<repo>/<issue>/stop answers 202 with this. */
 export type StopAccepted = { runId: string; state: "stopping" | "stopped" };
 
@@ -501,6 +539,35 @@ export const checkFactory = record<Factory>({
   deploy,
 });
 
+const dayText: Check<string> = (v, p) =>
+  typeof v === "string" && /^\d{4}-\d\d-\d\d$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : fail(p, "a YYYY-MM-DD date");
+const count: Check<number> = (v, p) => (Number.isInteger(v) && (v as number) >= 0 ? (v as number) : fail(p, "a non-negative integer"));
+const seconds: Check<number> = (v, p) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : fail(p, "a number of seconds"));
+
+const historyRow = record<HistoryRow>({
+  source: str,
+  repo: tolerant(str),
+  day: dayText,
+  runs: int,
+  costUsd: num,
+  interrupted: int,
+  failed: int,
+  merged: int,
+  costPerMergedUsd: nullable(num),
+  firstPassMerged: tolerant(count),
+  startToMergeMedianSec: tolerant(seconds),
+  waitMedianSec: tolerant(seconds),
+  waitTotalSec: tolerant(seconds),
+});
+
+export const checkHistory = record<History>({
+  source: nullable(str),
+  generatedAt: time,
+  days: int,
+  rows: list(historyRow),
+  note: tolerant(str),
+});
+
 export const checkStopAccepted = record<StopAccepted>({ runId: str, state: oneOf("stopping", "stopped") });
 export const checkQueueAccepted = record<QueueAccepted>({ requestId: str, state: oneOf("pausing", "resuming") });
 
@@ -546,6 +613,7 @@ export const routes = {
   pause: "api/pause",
   resume: "api/resume",
   check: "api/check",
+  history: (days: number) => `api/history?days=${days}`,
 } as const;
 
 export function getWaiting(fetchFn: Fetch = defaultFetch): Promise<Waiting> {
@@ -559,6 +627,14 @@ export function getRuns(since?: string, fetchFn: Fetch = defaultFetch): Promise<
 
 export function getFactory(fetchFn: Fetch = defaultFetch): Promise<Factory> {
   return call(fetchFn, routes.factory, checkFactory, 200);
+}
+
+/**
+ * The per-day history, newest first. A feed that keeps none answers 404, which
+ * throws an ApiError with `status` 404: the caller says so rather than failing.
+ */
+export function getHistory(days: number, fetchFn: Fetch = defaultFetch): Promise<History> {
+  return call(fetchFn, routes.history(days), checkHistory, 200);
 }
 
 /** Only when `factory.stopAvailable` is true: the snapshot feed has no stop route. */
