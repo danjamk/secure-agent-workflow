@@ -18,6 +18,8 @@ import { runsChart } from "./chart.js";
 import { loadVersion, versionFooter, type VersionInfo } from "./version.js";
 import { getFactory, getRuns, getWaiting, type Factory, type Fetch, type Run, type Runs, type Waiting } from "./api.js";
 import { createCheckController } from "./check.js";
+import { startHistory } from "./history.js";
+import { historyHash, isHistoryHash } from "./history-model.js";
 import { createQueueController, feedQueues, type QueueView } from "./controls.js";
 import {
   alarmCard,
@@ -274,7 +276,7 @@ function header(s: Snapshot | null, feed: FeedState, layout: Layout, queues: Que
     "font-weight": "600",
     "letter-spacing": pager ? "-.3px" : "-.4px",
   });
-  const right = css(el("div", {}), { "margin-left": "auto", display: "flex", "align-items": "center", gap: "14px" });
+  const right = css(el("div", {}), { "margin-left": "auto", display: "flex", "align-items": "center", gap: pager ? "8px 10px" : "14px", ...(pager ? { "flex-wrap": "wrap", "justify-content": "flex-end" } : {}) });
   const head = css(el("header", { class: "oc-header" }, name), {
     display: "flex",
     "align-items": "center",
@@ -300,6 +302,7 @@ function header(s: Snapshot | null, feed: FeedState, layout: Layout, queues: Que
     const left = crossSourceNote(s.factory);
     if (left !== null) append(right, css(el("span", { attrs: { "data-part": "cross-note" } }, left), { ...MONO, color: "var(--blocked)" }));
   }
+  append(right, el("a", { class: "oc-key oc-key--out oc-key--chip", attrs: { href: historyHash({}), "data-part": "history-link" } }, "History"));
   append(right, feedStatus(feed, { clock: true }));
   append(right, queues.refresh());
   if (s) append(right, css(mono(`@${s.factory.operator.login}`, "var(--text-3)"), pager ? { "font-size": "11px" } : {}));
@@ -1236,7 +1239,11 @@ export function wireHoverCards(root: HTMLElement): void {
 
 // ---- The shell -------------------------------------------------------------
 
-type MediaQuery = { matches: boolean; addEventListener?(type: "change", listener: () => void): void };
+type MediaQuery = {
+  matches: boolean;
+  addEventListener?(type: "change", listener: () => void): void;
+  removeEventListener?(type: "change", listener: () => void): void;
+};
 
 export type AppOptions = {
   root: HTMLElement;
@@ -1439,11 +1446,10 @@ export function startApp(options: AppOptions): App {
   const ticker = setInterval(() => {
     if (!stopped) render();
   }, TICK_MS);
-  for (const m of [media, wideMedia]) {
-    m.addEventListener?.("change", () => {
-      if (!stopped) render(true);
-    });
-  }
+  const onMedia = () => {
+    if (!stopped) render(true);
+  };
+  for (const m of [media, wideMedia]) m.addEventListener?.("change", onMedia);
 
   render(true);
   loop();
@@ -1462,6 +1468,7 @@ export function startApp(options: AppOptions): App {
       queues.destroy();
       checks.destroy();
       root.removeEventListener("click", onRefresh);
+      for (const m of [media, wideMedia]) m.removeEventListener?.("change", onMedia);
       clearInterval(ticker);
       if (refreshTimer !== undefined) clearTimeout(refreshTimer);
     },
@@ -1469,9 +1476,34 @@ export function startApp(options: AppOptions): App {
   };
 }
 
+/**
+ * The cockpit at `/`, the history page at `#history`. A change of scope or range inside
+ * the history page is its own to handle; this only swaps pages.
+ */
+export function startRouter(root: HTMLElement, hash: () => string = () => window.location.hash): { stop(): void } {
+  let page: "cockpit" | "history" | null = null;
+  let current: { stop(): void } | null = null;
+  const go = () => {
+    const next = isHistoryHash(hash()) ? "history" : "cockpit";
+    if (next === page) return;
+    current?.stop();
+    root.replaceChildren();
+    page = next;
+    current = next === "history" ? startHistory({ root }) : startApp({ root });
+  };
+  go();
+  window.addEventListener("hashchange", go);
+  return {
+    stop() {
+      window.removeEventListener("hashchange", go);
+      current?.stop();
+    },
+  };
+}
+
 // The page loads this file as app.js into an empty #app (index.html). Tests
 // import it without that element, so nothing starts on import there.
 if (typeof document !== "undefined") {
   const root = document.getElementById("app");
-  if (root) startApp({ root });
+  if (root) startRouter(root);
 }

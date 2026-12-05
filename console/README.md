@@ -78,6 +78,12 @@ Refresh and Check now are plain clicks, not holds, because they change nothing b
 
 On a combined feed each entry in `factory.sources` gets a panel with its own spend, slots, pause and feed-lost state. A stale source is struck through alone, and figures across sources name the source they leave out. Runs and waiting items name their source. A single-source feed with controls gets one small "Queue" panel.
 
+## History
+
+The History link in the header opens the history page at `#history` in the same page, so it needs no second file and its URLs stay relative. The scope and range are in the hash (`#history?scope=<key>&days=30`), so a reload or a shared link lands on the same view. It reads `GET api/history?days=<n>` (never fewer than 14, since each tile's shape is the last 14 days) and the cockpit's three routes, for the same scope chips. A feed that answers 404 keeps no history, and the page says so.
+
+Six tiles, over 7, 30 or 90 days: merged per day, runs per day (bars), start to merge, waiting on the operator, first-pass merges and spend per merge. The history row's Phase 2 fields are all optional: `repo` (so a chip can filter), `firstPassMerged`, `startToMergeMedianSec`, `waitMedianSec` and `waitTotalSec`. A tile whose field the feed doesn't send says "Not available yet". A feed whose rows have no `repo` can't be scoped, and the page says so. The code is `src/history-model.ts` (pure) and `src/history.ts`; `test/history.test.ts` has the cases.
+
 ## Static builds for local hosts
 
 A local host, such as klondike, serves the console as static files next to its snapshot feed (ADR-012). It never builds the console itself: that would run package installs as an admin on a machine where agents run.
