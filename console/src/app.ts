@@ -1239,7 +1239,11 @@ export function wireHoverCards(root: HTMLElement): void {
 
 // ---- The shell -------------------------------------------------------------
 
-type MediaQuery = { matches: boolean; addEventListener?(type: "change", listener: () => void): void };
+type MediaQuery = {
+  matches: boolean;
+  addEventListener?(type: "change", listener: () => void): void;
+  removeEventListener?(type: "change", listener: () => void): void;
+};
 
 export type AppOptions = {
   root: HTMLElement;
@@ -1442,11 +1446,10 @@ export function startApp(options: AppOptions): App {
   const ticker = setInterval(() => {
     if (!stopped) render();
   }, TICK_MS);
-  for (const m of [media, wideMedia]) {
-    m.addEventListener?.("change", () => {
-      if (!stopped) render(true);
-    });
-  }
+  const onMedia = () => {
+    if (!stopped) render(true);
+  };
+  for (const m of [media, wideMedia]) m.addEventListener?.("change", onMedia);
 
   render(true);
   loop();
@@ -1465,6 +1468,7 @@ export function startApp(options: AppOptions): App {
       queues.destroy();
       checks.destroy();
       root.removeEventListener("click", onRefresh);
+      for (const m of [media, wideMedia]) m.removeEventListener?.("change", onMedia);
       clearInterval(ticker);
       if (refreshTimer !== undefined) clearTimeout(refreshTimer);
     },

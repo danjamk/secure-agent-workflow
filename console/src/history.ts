@@ -249,8 +249,8 @@ export function startHistory(options: HistoryOptions): HistoryApp {
 
   let chips: ScopeChip[] = [{ key: ALL, label: "All", repos: null }];
   let state: HistoryState = { kind: "loading" };
-  /** How many days `state` holds: a longer range than that needs another fetch. */
-  let held = 0;
+  /** How many days the latest fetch asked for: a longer range than that needs another fetch. */
+  let requested = 0;
   let stopped = false;
   /** Bumped by each fetch, so a slow answer never overwrites a newer one. */
   let generation = 0;
@@ -261,6 +261,7 @@ export function startHistory(options: HistoryOptions): HistoryApp {
     if (stopped) return;
     const focused = (document.activeElement as HTMLElement | null)?.getAttribute?.("data-scope");
     const focusedRange = (document.activeElement as HTMLElement | null)?.getAttribute?.("data-range");
+    const focusedRetry = (document.activeElement as HTMLElement | null)?.getAttribute?.("data-part") === "retry";
     const { scope, range } = route();
     root.replaceChildren(renderHistory({ chips, scope, range, state, now: now() }));
     const again =
@@ -268,13 +269,16 @@ export function startHistory(options: HistoryOptions): HistoryApp {
         ? root.querySelector<HTMLElement>(`[data-scope="${CSS.escape(focused)}"]`)
         : focusedRange !== null && focusedRange !== undefined
           ? root.querySelector<HTMLElement>(`[data-range="${CSS.escape(focusedRange)}"]`)
-          : null;
+          : focusedRetry
+            ? root.querySelector<HTMLElement>('[data-part="retry"]')
+            : null;
     again?.focus();
   }
 
   async function load(): Promise<void> {
     const mine = ++generation;
     const days = daysToFetch(route().range);
+    requested = days;
     // The chips come from the cockpit's three routes. Without them (a feed that has only
     // history, say) the page still works for "All".
     const [feeds, history] = await Promise.allSettled([
@@ -285,11 +289,9 @@ export function startHistory(options: HistoryOptions): HistoryApp {
     if (feeds.status === "fulfilled") chips = scopeChips(...feeds.value);
     if (history.status === "fulfilled") {
       state = { kind: "ready", history: history.value };
-      held = days;
     } else {
       const status = history.reason instanceof ApiError ? history.reason.status : null;
       state = status === 404 ? { kind: "none" } : { kind: "error" };
-      held = 0;
     }
     render();
   }
@@ -311,15 +313,17 @@ export function startHistory(options: HistoryOptions): HistoryApp {
     }
   }
 
-  /** The hash changed: draw the new scope or range, and fetch when it needs more days than held. */
+  /** The hash changed: draw the new scope or range, and fetch when it needs more days than the latest fetch asked for,
+   * whether that fetch has answered or not. */
   function onHash(): void {
     if (stopped || !(where.hash === "#history" || where.hash.startsWith("#history?"))) return;
-    render();
-    if (state.kind === "ready" && held < daysToFetch(route().range)) {
+    if (requested < daysToFetch(route().range)) {
       state = { kind: "loading" };
       render();
       void load();
+      return;
     }
+    render();
   }
 
   root.addEventListener("click", onClick);

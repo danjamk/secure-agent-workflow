@@ -3,12 +3,13 @@
 // 14-day shape, scope and range, and the page and router in happy-dom.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, checkHistory, getHistory, type Fetch, type HistoryRow } from "../src/api";
-import { startRouter } from "../src/app";
+import { startApp, startRouter } from "../src/app";
 import { renderHistory, startHistory } from "../src/history";
 import {
   DEFAULT_RANGE,
   dayList,
   daysToFetch,
+  endDay,
   historyHash,
   historyView,
   isHistoryHash,
@@ -384,6 +385,36 @@ function net(history: unknown | "404" | "down") {
   return { fetch, calls };
 }
 
+describe("endDay", () => {
+  it("ends on the machine's local date, not UTC's, so an evening west of UTC adds no empty day", () => {
+    // 2026-12-06T02:00Z is the evening of the 5th in Chicago (the tests' time zone).
+    const evening = Date.parse("2026-12-06T02:00:00Z");
+    expect(endDay([row("2026-12-05")], evening)).toBe("2026-12-05");
+    expect(endDay([], evening)).toBe("2026-12-05");
+  });
+
+  it("still takes a newer row from a feed ahead of this machine", () => {
+    expect(endDay([row("2026-12-07")], NOW)).toBe("2026-12-07");
+  });
+});
+
+describe("the cockpit's screen-size listeners", () => {
+  it("are removed when it stops, so a page swap leaves none behind", () => {
+    const root = document.createElement("div");
+    const added: Array<() => void> = [];
+    const removed: Array<() => void> = [];
+    const query = {
+      matches: false,
+      addEventListener: (_t: "change", l: () => void) => void added.push(l),
+      removeEventListener: (_t: "change", l: () => void) => void removed.push(l),
+    };
+    const app = startApp({ root, fetch: net(historyOf([])).fetch, matchMedia: () => query });
+    expect(added).toHaveLength(2);
+    app.stop();
+    expect(removed).toEqual(added);
+  });
+});
+
 describe("startHistory", () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -446,6 +477,21 @@ describe("startHistory", () => {
 
     root.querySelector<HTMLElement>('[data-scope="all"]')!.click();
     expect(where.hash).toBe("#history?days=90");
+    app.stop();
+  });
+
+  it("fetches the longer range when it is picked while the first load is still running", async () => {
+    vi.useFakeTimers({ now: NOW });
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    const where = { hash: "#history" };
+    const n = net(historyOf(rows));
+    const app = startHistory({ root, fetch: n.fetch, location: where, now: () => Date.now() });
+    // No tick yet: the 30-day fetch hasn't answered.
+    where.hash = "#history?days=90";
+    window.dispatchEvent(new Event("hashchange"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(n.calls).toContain("api/history?days=90");
     app.stop();
   });
 

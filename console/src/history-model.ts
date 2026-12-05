@@ -51,11 +51,17 @@ export function historyHash(route: { scope?: string | null; range?: Range }): st
 
 const DAY_MS = 86_400_000;
 const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const localDayOf = (ms: number) => {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+};
 
 /**
  * The `count` days ending at `end`, oldest first. The feed's days are the host's local
- * dates; the end is the later of today in UTC and the newest row, so a host ahead of UTC
- * never has its newest day cut off.
+ * dates; the end is the later of today's local date and the newest row, so a feed
+ * ahead of this machine never has its newest day cut off, and a machine west of UTC
+ * doesn't end the range on a day that hasn't started for the feed.
  */
 export function dayList(end: string, count: number): string[] {
   const last = Date.parse(`${end}T00:00:00Z`);
@@ -63,7 +69,7 @@ export function dayList(end: string, count: number): string[] {
 }
 
 export function endDay(rows: HistoryRow[], now: number): string {
-  return rows.reduce((end, r) => (r.day > end ? r.day : end), dayOf(now));
+  return rows.reduce((end, r) => (r.day > end ? r.day : end), localDayOf(now));
 }
 
 // ---- Scope ----------------------------------------------------------------
