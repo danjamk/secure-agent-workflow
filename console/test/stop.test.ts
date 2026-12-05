@@ -66,7 +66,7 @@ async function boot(n = net(), pager = false) {
 const stopButton = (root: Element) => root.querySelector<HTMLButtonElement>('button.oc-stop[data-stop-issue="42"]');
 const live = () => document.querySelector('[data-part="stop-live"]')?.textContent ?? "";
 const text = (node: Element | null | undefined) => (node?.textContent ?? "").replace(/\s+/g, " ").trim();
-const runRow = (root: Element) => root.querySelector<HTMLElement>('[data-section="runs"] [data-run="secure-agent-workflow-42-1402"], [data-run="secure-agent-workflow-42-1402"]:not([data-now])');
+const runRow = (root: Element) => root.querySelector<HTMLElement>('[data-part="running-card"][data-run="secure-agent-workflow-42-1402"], [data-part="recent-card"][data-run="secure-agent-workflow-42-1402"]');
 
 const press = (button: Element) => button.dispatchEvent(new Event("pointerdown", { bubbles: true }));
 const release = (target: Element | Document = document) => target.dispatchEvent(new Event("pointerup", { bubbles: true }));
@@ -310,7 +310,7 @@ describe("after the request", () => {
     expect(stopButton(root)?.dataset.state).toBe("stopping");
     n.state.runs = "stopping";
     await advance(POLL_MS);
-    const log = text(runRow(root)?.nextElementSibling);
+    const log = text(runRow(root));
     expect(log).toContain("installation token revoked");
     expect(log).toContain("tearing down sandbox");
     expect(stopButton(root)?.dataset.state).toBe("stopping");
@@ -320,8 +320,8 @@ describe("after the request", () => {
     const row = runRow(root)!;
     expect(row.dataset.state).toBe("stopped");
     expect(root.querySelector('button.oc-stop[data-stop-issue="42"]')).toBeNull();
-    expect(text(row.querySelector('[data-part="profile"]'))).toBe("@danjamk 8:21 AM CST");
-    expect(text(row.nextElementSibling)).toContain("sandbox torn down");
+    expect(text(row.querySelector('[data-part="stopped-by"]'))).toBe("Stopped by @danjamk 8:21 AM CST");
+    expect(text(row)).toContain("sandbox torn down");
     app.stop();
   });
 
@@ -511,7 +511,7 @@ describe("while the feed is lost", () => {
     await advance(HOLD_MS);
     expect(n.posts()).toHaveLength(1);
     expect(stopButton(root)?.dataset.state).toBe("stopping");
-    expect(text(root.querySelector('[data-section="runs"] [data-part="stop-note"]'))).toBe("Stop sent. It confirms when the feed returns.");
+    expect(text(root.querySelector('[data-part="stop-note"]'))).toBe("Stop sent. It confirms when the feed returns.");
     // Polling fails and keeps going; the note stays until the run reads stopped.
     await advance(POLL_MS * 4);
     expect(text(root)).toContain("confirms when the feed returns");

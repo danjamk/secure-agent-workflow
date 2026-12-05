@@ -1,16 +1,17 @@
 /**
  * The history page (plan C-6): the same scope chips as the cockpit, a 7, 30 or 90-day
- * range, and six tiles with a 14-day shape. It lives at `#history` in the console's own
- * page, so it needs no second HTML file and every URL stays relative to the page.
+ * range, and six tiles with a 14-day shape. It is `history.html`, next to the cockpit's
+ * `index.html`, so every URL stays relative to the page.
  *
- * The scope and range are in the hash (`#history?scope=<key>&days=30`), so a reload or a
- * shared link lands on the same view. The page reads, and never changes anything.
+ * The scope, a repo within it and the range are in the query (`?scope=<key>&repo=<repo>&days=30`,
+ * the cockpit's History links), so a reload or a shared link lands on the same view. The page reads, and never changes anything.
  * Text goes in as text nodes and styles through the CSSOM, as the rest of the console.
  */
 import { ApiError, getFactory, getHistory, getRuns, getWaiting, type Fetch, type History } from "./api.js";
 import { key as keyButton } from "./components.js";
 import { el, svg, type Child } from "./dom.js";
-import { RANGES, SHAPE_DAYS, daysToFetch, historyHash, historyView, parseHistoryHash, type HistoryView, type Range, type Tile } from "./history-model.js";
+import { RANGES, SHAPE_DAYS, daysToFetch, historySearch, historyView, parseHistorySearch, type HistoryRoute, type HistoryView, type Range, type Tile } from "./history-model.js";
+import { repoLabel } from "./components.js";
 import { ALL, chipFor, scopeChips, type ScopeChip } from "./scope.js";
 
 function css<T extends HTMLElement | SVGElement>(node: T, props: Record<string, string>): T {
@@ -145,7 +146,7 @@ export type HistoryState =
   | { kind: "error" }
   | { kind: "ready"; history: History };
 
-export type HistoryProps = { chips: ScopeChip[]; scope: string | null; range: Range; state: HistoryState; now: number };
+export type HistoryProps = { chips: ScopeChip[]; scope: string | null; repo?: string | null; range: Range; state: HistoryState; now: number };
 
 /** One chip-sized choice: filled when chosen, outlined otherwise. */
 function choice(label: string, attrs: Record<string, string>, chosen: boolean): HTMLElement {
@@ -167,8 +168,11 @@ function message(text: string, part: string, ...extra: Child[]): HTMLElement {
 
 export function renderHistory(props: HistoryProps): HTMLElement {
   const { chips, range, state } = props;
-  const chip = chipFor(chips, props.scope);
-  const back = css(el("a", { class: "oc-key oc-key--out oc-key--chip", attrs: { href: "#", "data-part": "back" } }, "← Cockpit"), { "margin-left": "auto" });
+  const picked = chipFor(chips, props.scope);
+  // A repo row on the cockpit narrows the chip to that repo; clearing it goes back to the chip.
+  const repo = props.repo ?? null;
+  const chip: ScopeChip = repo === null ? picked : { key: picked.key, label: repoLabel(repo), repos: [repo] };
+  const back = css(el("a", { class: "oc-key oc-key--out oc-key--chip", attrs: { href: ".", "data-part": "back" } }, "← Cockpit"), { "margin-left": "auto" });
   const name = css(el("span", {}, "History"), { "font-size": "20px", "font-weight": "600", "letter-spacing": "-.4px" });
   const head = css(el("header", { class: "oc-header" }, name, back), {
     display: "flex",
@@ -180,7 +184,10 @@ export function renderHistory(props: HistoryProps): HTMLElement {
 
   const controls: HTMLElement[] = [];
   if (chips.length > 1) {
-    controls.push(group("Scope", ...chips.map((c) => choice(c.label, { "data-scope": c.key }, c.key === chip.key))));
+    controls.push(group("Scope", ...chips.map((c) => choice(c.label, { "data-scope": c.key }, repo === null && c.key === picked.key))));
+  }
+  if (repo !== null) {
+    controls.push(group("Repo", choice(`${repoLabel(repo)} ✕`, { "data-repo-clear": "", "aria-label": `Showing ${repoLabel(repo)} only. Show all of ${picked.label}` }, true)));
   }
   controls.push(group("Range", ...RANGES.map((r) => choice(`${r} days`, { "data-range": String(r) }, r === range))));
   const bar = css(el("div", { attrs: { "data-part": "controls" } }, ...controls), { display: "flex", "flex-wrap": "wrap", gap: "12px 24px", "align-items": "center" });
@@ -231,8 +238,8 @@ export type HistoryOptions = {
   fetch?: Fetch;
   /** The clock; tests pass a fake one. */
   now?: () => number;
-  /** The page's hash; tests pass their own. */
-  location?: { hash: string };
+  /** The page's location; tests pass their own, which then takes the new query in place of the History API. */
+  location?: { search: string };
 };
 
 export type HistoryApp = {
@@ -255,15 +262,15 @@ export function startHistory(options: HistoryOptions): HistoryApp {
   /** Bumped by each fetch, so a slow answer never overwrites a newer one. */
   let generation = 0;
 
-  const route = () => parseHistoryHash(where.hash);
+  const route = () => parseHistorySearch(where.search);
 
   function render(): void {
     if (stopped) return;
     const focused = (document.activeElement as HTMLElement | null)?.getAttribute?.("data-scope");
     const focusedRange = (document.activeElement as HTMLElement | null)?.getAttribute?.("data-range");
     const focusedRetry = (document.activeElement as HTMLElement | null)?.getAttribute?.("data-part") === "retry";
-    const { scope, range } = route();
-    root.replaceChildren(renderHistory({ chips, scope, range, state, now: now() }));
+    const { scope, repo, range } = route();
+    root.replaceChildren(renderHistory({ chips, scope, repo, range, state, now: now() }));
     const again =
       focused !== null && focused !== undefined
         ? root.querySelector<HTMLElement>(`[data-scope="${CSS.escape(focused)}"]`)
@@ -303,9 +310,11 @@ export function startHistory(options: HistoryOptions): HistoryApp {
     const range = target.closest<HTMLElement>("[data-range]");
     if (scope !== null) {
       const next = scope.getAttribute("data-scope");
-      where.hash = historyHash({ scope: next === ALL ? null : next, range: route().range });
+      go({ scope: next === ALL ? null : next, range: route().range });
     } else if (range !== null) {
-      where.hash = historyHash({ scope: route().scope, range: Number(range.getAttribute("data-range")) as Range });
+      go({ ...route(), range: Number(range.getAttribute("data-range")) as Range });
+    } else if (target.closest("[data-repo-clear]") !== null) {
+      go({ scope: route().scope, range: route().range });
     } else if (target.closest('[data-part="retry"]') !== null) {
       state = { kind: "loading" };
       render();
@@ -313,10 +322,18 @@ export function startHistory(options: HistoryOptions): HistoryApp {
     }
   }
 
-  /** The hash changed: draw the new scope or range, and fetch when it needs more days than the latest fetch asked for,
+  /** Moves to a route: the History API (so Back works) on the page, the injected location in tests. */
+  function go(next: Partial<HistoryRoute>): void {
+    const search = historySearch(next);
+    if (options.location) options.location.search = search;
+    else window.history.pushState(null, "", `${window.location.pathname}${search}`);
+    onRoute();
+  }
+
+  /** The query changed: draw the new scope or range, and fetch when it needs more days than the latest fetch asked for,
    * whether that fetch has answered or not. */
-  function onHash(): void {
-    if (stopped || !(where.hash === "#history" || where.hash.startsWith("#history?"))) return;
+  function onRoute(): void {
+    if (stopped) return;
     if (requested < daysToFetch(route().range)) {
       state = { kind: "loading" };
       render();
@@ -327,7 +344,7 @@ export function startHistory(options: HistoryOptions): HistoryApp {
   }
 
   root.addEventListener("click", onClick);
-  window.addEventListener("hashchange", onHash);
+  window.addEventListener("popstate", onRoute);
   render();
   void load();
 
@@ -336,7 +353,7 @@ export function startHistory(options: HistoryOptions): HistoryApp {
     stop() {
       stopped = true;
       root.removeEventListener("click", onClick);
-      window.removeEventListener("hashchange", onHash);
+      window.removeEventListener("popstate", onRoute);
     },
   };
 }

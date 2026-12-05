@@ -3,17 +3,16 @@
 // 14-day shape, scope and range, and the page and router in happy-dom.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, checkHistory, getHistory, type Fetch, type HistoryRow } from "../src/api";
-import { startApp, startRouter } from "../src/app";
+import { startApp } from "../src/app";
 import { renderHistory, startHistory } from "../src/history";
 import {
   DEFAULT_RANGE,
   dayList,
   daysToFetch,
   endDay,
-  historyHash,
+  historySearch,
   historyView,
-  isHistoryHash,
-  parseHistoryHash,
+  parseHistorySearch,
   rowsInScope,
   tiles,
 } from "../src/history-model";
@@ -83,22 +82,19 @@ describe("the history route", () => {
   });
 });
 
-describe("the hash", () => {
-  it("names the page, a scope and a range", () => {
-    expect(isHistoryHash("#history")).toBe(true);
-    expect(isHistoryHash("#history?days=7")).toBe(true);
-    expect(isHistoryHash("#historyx")).toBe(false);
-    expect(isHistoryHash("")).toBe(false);
-    expect(parseHistoryHash("#history")).toEqual({ scope: null, range: DEFAULT_RANGE });
-    expect(parseHistoryHash("#history?scope=factory&days=90")).toEqual({ scope: "factory", range: 90 });
-    expect(parseHistoryHash("#history?days=12")).toEqual({ scope: null, range: DEFAULT_RANGE });
+describe("the query", () => {
+  it("names a scope, a repo and a range", () => {
+    expect(parseHistorySearch("")).toEqual({ scope: null, repo: null, range: DEFAULT_RANGE });
+    expect(parseHistorySearch("?scope=factory&days=90")).toEqual({ scope: "factory", repo: null, range: 90 });
+    expect(parseHistorySearch("?scope=ref&repo=reference-build&days=7")).toEqual({ scope: "ref", repo: "reference-build", range: 7 });
+    expect(parseHistorySearch("?days=12&scope=")).toEqual({ scope: null, repo: null, range: DEFAULT_RANGE });
   });
 
   it("round-trips, leaving the defaults out", () => {
-    expect(historyHash({})).toBe("#history");
-    expect(historyHash({ scope: null, range: 30 })).toBe("#history");
-    expect(historyHash({ scope: "a b", range: 7 })).toBe("#history?scope=a+b&days=7");
-    expect(parseHistoryHash(historyHash({ scope: "a b", range: 7 }))).toEqual({ scope: "a b", range: 7 });
+    expect(historySearch({})).toBe("");
+    expect(historySearch({ scope: null, range: 30 })).toBe("");
+    expect(historySearch({ scope: "a b", range: 7 })).toBe("?scope=a+b&days=7");
+    expect(parseHistorySearch(historySearch({ scope: "a b", repo: "r", range: 7 }))).toEqual({ scope: "a b", repo: "r", range: 7 });
   });
 });
 
@@ -299,7 +295,7 @@ describe("renderHistory", () => {
       ["90 days", "false"],
     ]);
     expect(page.querySelectorAll('[data-part="tile"]')).toHaveLength(6);
-    expect(page.querySelector('[data-part="back"]')?.getAttribute("href")).toBe("#");
+    expect(page.querySelector('[data-part="back"]')?.getAttribute("href")).toBe(".");
   });
 
   it("shows All when the scope names no chip, and no chip row for a single scope", () => {
@@ -454,11 +450,11 @@ describe("startHistory", () => {
     document.body.replaceChildren();
   });
 
-  async function boot(history: unknown | "404" | "down", hash = "#history") {
+  async function boot(history: unknown | "404" | "down", search = "") {
     vi.useFakeTimers({ now: NOW });
     const root = document.createElement("div");
     document.body.appendChild(root);
-    const where = { hash };
+    const where = { search };
     const n = net(history);
     const app = startHistory({ root, fetch: n.fetch, location: where, now: () => Date.now() });
     await vi.advanceTimersByTimeAsync(0);
@@ -475,8 +471,8 @@ describe("startHistory", () => {
     app.stop();
   });
 
-  it("reads the scope and range from the hash", async () => {
-    const { root, n, app } = await boot(historyOf(rows), "#history?scope=ref&days=7");
+  it("reads the scope and range from the query", async () => {
+    const { root, n, app } = await boot(historyOf(rows), "?scope=ref&days=7");
     expect(n.calls).toContain("api/history?days=14");
     expect(root.querySelector('[data-scope="ref"]')?.getAttribute("aria-pressed")).toBe("true");
     expect(root.querySelector('[data-range="7"]')?.getAttribute("aria-pressed")).toBe("true");
@@ -486,30 +482,40 @@ describe("startHistory", () => {
     app.stop();
   });
 
-  it("changes the hash on a chip or range click, redraws without another fetch, and fetches when the range needs more days", async () => {
+  it("changes the query on a chip or range click, redraws without another fetch, and fetches when the range needs more days", async () => {
     const { root, where, n, app } = await boot(historyOf(rows));
     const before = n.calls.length;
     const chip = root.querySelector<HTMLElement>('[data-scope="factory"]')!;
     chip.focus();
     chip.click();
-    expect(where.hash).toBe("#history?scope=factory");
-    window.dispatchEvent(new Event("hashchange"));
+    expect(where.search).toBe("?scope=factory");
     expect(root.querySelector('[data-scope="factory"]')?.getAttribute("aria-pressed")).toBe("true");
     expect(document.activeElement).toBe(root.querySelector('[data-scope="factory"]') ?? null);
 
     root.querySelector<HTMLElement>('[data-range="7"]')!.click();
-    expect(where.hash).toBe("#history?scope=factory&days=7");
-    window.dispatchEvent(new Event("hashchange"));
+    expect(where.search).toBe("?scope=factory&days=7");
     expect(n.calls).toHaveLength(before); // 30 days held, 14 needed
 
     root.querySelector<HTMLElement>('[data-range="90"]')!.click();
-    expect(where.hash).toBe("#history?scope=factory&days=90");
-    window.dispatchEvent(new Event("hashchange"));
+    expect(where.search).toBe("?scope=factory&days=90");
     await vi.advanceTimersByTimeAsync(0);
     expect(n.calls).toContain("api/history?days=90");
 
     root.querySelector<HTMLElement>('[data-scope="all"]')!.click();
-    expect(where.hash).toBe("#history?days=90");
+    expect(where.search).toBe("?days=90");
+    app.stop();
+  });
+
+  it("narrows to the repo a cockpit row links to, and clears it", async () => {
+    const { root, where, app } = await boot(historyOf(rows), "?scope=ref&repo=reference-build&days=7");
+    expect(root.querySelector('[data-part="repo"] button')?.getAttribute("aria-pressed")).toBe("true");
+    expect(text(root.querySelector('[data-part="repo"]'))).toContain("reference-build");
+    expect(root.querySelector('[data-scope="ref"]')?.getAttribute("aria-pressed")).toBe("false");
+    expect(text(root.querySelector('[data-tile="merged"] [data-part="detail"]'))).toBe("3 merged in 7 days");
+    root.querySelector<HTMLElement>("[data-repo-clear]")!.click();
+    expect(where.search).toBe("?scope=ref&days=7");
+    expect(root.querySelector('[data-part="repo"]')).toBeNull();
+    expect(root.querySelector('[data-scope="ref"]')?.getAttribute("aria-pressed")).toBe("true");
     app.stop();
   });
 
@@ -517,12 +523,12 @@ describe("startHistory", () => {
     vi.useFakeTimers({ now: NOW });
     const root = document.createElement("div");
     document.body.appendChild(root);
-    const where = { hash: "#history" };
+    const where = { search: "" };
     const n = net(historyOf(rows));
     const app = startHistory({ root, fetch: n.fetch, location: where, now: () => Date.now() });
     // No tick yet: the 30-day fetch hasn't answered.
-    where.hash = "#history?days=90";
-    window.dispatchEvent(new Event("hashchange"));
+    where.search = "?days=90";
+    window.dispatchEvent(new Event("popstate"));
     await vi.advanceTimersByTimeAsync(0);
     expect(n.calls).toContain("api/history?days=90");
     app.stop();
@@ -542,7 +548,7 @@ describe("startHistory", () => {
     let up = false;
     const good = net(historyOf(rows));
     const fetch: Fetch = (url, init) => (url.startsWith("api/history") && !up ? Promise.reject(new TypeError("down")) : good.fetch(url, init));
-    const app = startHistory({ root, fetch, location: { hash: "#history" }, now: () => Date.now() });
+    const app = startHistory({ root, fetch, location: { search: "" }, now: () => Date.now() });
     await vi.advanceTimersByTimeAsync(0);
     expect(root.querySelector('[data-part="error"]')).not.toBeNull();
     up = true;
@@ -559,7 +565,7 @@ describe("startHistory", () => {
     document.body.appendChild(root);
     const good = net(historyOf(rows));
     const fetch: Fetch = (url, init) => (url.startsWith("api/history") ? good.fetch(url, init) : Promise.reject(new TypeError("down")));
-    const app = startHistory({ root, fetch, location: { hash: "#history" }, now: () => Date.now() });
+    const app = startHistory({ root, fetch, location: { search: "" }, now: () => Date.now() });
     await vi.advanceTimersByTimeAsync(0);
     expect(root.querySelector('[data-part="scope"]')).toBeNull();
     expect(root.querySelectorAll('[data-part="tile"]')).toHaveLength(6);
@@ -570,52 +576,8 @@ describe("startHistory", () => {
     const { root, n, app } = await boot(historyOf(rows));
     app.stop();
     const before = n.calls.length;
-    window.dispatchEvent(new Event("hashchange"));
     root.querySelector<HTMLElement>('[data-range="90"]')?.click();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(n.calls).toHaveLength(before);
-  });
-});
-
-describe("the router", () => {
-  afterEach(() => {
-    vi.useRealTimers();
-    document.body.replaceChildren();
-    window.location.hash = "";
-  });
-
-  it("opens the cockpit at /, and the history page from its link and back", async () => {
-    vi.useFakeTimers({ now: NOW });
-    const root = document.createElement("div");
-    document.body.appendChild(root);
-    const n = net(historyOf([]));
-    // The shell reads the global fetch when it's given none: serve the same feeds.
-    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => n.fetch(url, init));
-    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {} }));
-    window.location.hash = "";
-    const router = startRouter(root);
-    await vi.advanceTimersByTimeAsync(0);
-    const link = root.querySelector<HTMLAnchorElement>('[data-part="history-link"]')!;
-    expect(link.getAttribute("href")).toBe("#history");
-    expect(root.querySelector('[data-page="history"]')).toBeNull();
-
-    window.location.hash = "#history";
-    window.dispatchEvent(new Event("hashchange"));
-    await vi.advanceTimersByTimeAsync(0);
-    expect(root.querySelector('[data-page="history"]')).not.toBeNull();
-    expect(root.querySelector('[data-part="history-link"]')).toBeNull();
-
-    // A scope or range change stays on the page.
-    window.location.hash = "#history?days=7";
-    window.dispatchEvent(new Event("hashchange"));
-    expect(root.querySelector('[data-page="history"]')).not.toBeNull();
-
-    window.location.hash = "";
-    window.dispatchEvent(new Event("hashchange"));
-    await vi.advanceTimersByTimeAsync(0);
-    expect(root.querySelector('[data-page="history"]')).toBeNull();
-    expect(root.querySelector('[data-part="history-link"]')).not.toBeNull();
-    router.stop();
-    vi.unstubAllGlobals();
   });
 });

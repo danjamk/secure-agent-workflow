@@ -20,31 +20,26 @@ export const SHAPE_DAYS = 14;
 /** How many days to ask the feed for: the range, and never fewer than the shape needs. */
 export const daysToFetch = (range: Range): number => Math.max(range, SHAPE_DAYS);
 
-// ---- The route in the page's hash --------------------------------------------
+// ---- The route in the page's query --------------------------------------------
 
-export type HistoryRoute = { scope: string | null; range: Range };
+/** What the page's query names: a scope chip key, one repo within it, and a range. */
+export type HistoryRoute = { scope: string | null; repo: string | null; range: Range };
 
-const PREFIX = "#history";
-
-/** Whether the page's hash asks for the history page. */
-export function isHistoryHash(hash: string): boolean {
-  return hash === PREFIX || hash.startsWith(`${PREFIX}?`);
-}
-
-/** The scope and range a hash names. An unknown range is the default; no scope is "All". */
-export function parseHistoryHash(hash: string): HistoryRoute {
-  const params = new URLSearchParams(hash.startsWith(`${PREFIX}?`) ? hash.slice(PREFIX.length + 1) : "");
+/** The scope, repo and range a query (`?scope=<key>&repo=<repo>&days=30`) names. An unknown range is the default; no scope is "All". */
+export function parseHistorySearch(search: string): HistoryRoute {
+  const params = new URLSearchParams(search);
   const days = Number(params.get("days"));
-  return { scope: params.get("scope"), range: RANGES.find((r) => r === days) ?? DEFAULT_RANGE };
+  return { scope: params.get("scope") || null, repo: params.get("repo") || null, range: RANGES.find((r) => r === days) ?? DEFAULT_RANGE };
 }
 
-/** The hash for a scope (null: All) and range. The default range is left out. */
-export function historyHash(route: { scope?: string | null; range?: Range }): string {
+/** The query for a route, with a leading `?`, or "" for the defaults. It is relative to the page, so it works under any feed's path. */
+export function historySearch(route: Partial<HistoryRoute>): string {
   const params = new URLSearchParams();
   if (route.scope) params.set("scope", route.scope);
+  if (route.repo) params.set("repo", route.repo);
   if (route.range !== undefined && route.range !== DEFAULT_RANGE) params.set("days", String(route.range));
   const query = params.toString();
-  return query === "" ? PREFIX : `${PREFIX}?${query}`;
+  return query === "" ? "" : `?${query}`;
 }
 
 // ---- Days -----------------------------------------------------------------

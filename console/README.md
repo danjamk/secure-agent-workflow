@@ -76,11 +76,21 @@ Pause and Resume are queue actions per source (ADR-013): nothing new starts, or 
 
 Refresh and Check now are plain clicks, not holds, because they change nothing but timing. Refresh, in the header, reloads the three feeds now, restarts the 15 second timer and is disabled while a refresh is in flight. Check now appears on a source panel only where that source's `controls.check` is true (optional in `api/factory`, false when absent). One click sends one `POST api/check` with `{ source }` (`{}` when the feed names none), shows "Checking…" and reads `api/factory` every 2 seconds until that source's `generatedAt` changes, for 30 seconds at most. A rejected request shows its error and changes nothing. The code is `src/check.ts`; `test/check.test.ts` has the cases.
 
+## The cockpit band
+
+Under the header the page shows the scope chips and the cockpit band (plan `docs/plans/console-phase-2.md`, C-2; the design is `console/design/screens/phase-2.md`). The code is `src/cockpit.ts`; `test/cockpit.test.ts` has the cases.
+
+- **Scope chips:** All first, then `factory.projects` in feed order, else one per repo; none when the feed has one repo. Each chip shows its waiting count. The chosen chip is kept per device (`oc.scope` in local storage), a key the feed no longer has reads as All, and it filters the band and the Waiting, Now, Next and Runs lists. Spend, slots, pause and the source panels stay the factory's.
+- **Work:** three counts (waiting on me, running, queued), one stacked bar, and a thin bar per repo on one scale. A repo's row is a link to `history.html?scope=<chip>&repo=<repo>`, relative to the page; it opens the history page below.
+- **Spend:** the compact dial for today's spend, the near-limit band, the limit and the forecast at midnight, with a bullet-bar strip under 700px.
+- **Last 24 hours:** from `factory.last24h`, with the "History and trends" link. A feed without it has no panel, and the dial takes its column.
+- **Header:** Refresh, then Check now. Check now sends one `POST api/check` for each source in the chosen scope that has `controls.check` true: every such source under All, and under a project the ones that hold its repos' items. It is hidden when no source qualifies.
+
 On a combined feed each entry in `factory.sources` gets a panel with its own spend, slots, pause and feed-lost state. A stale source is struck through alone, and figures across sources name the source they leave out. Runs and waiting items name their source. A single-source feed with controls gets one small "Queue" panel.
 
 ## History
 
-The History link in the header opens the history page at `#history` in the same page, so it needs no second file and its URLs stay relative. The scope and range are in the hash (`#history?scope=<key>&days=30`), so a reload or a shared link lands on the same view. It reads `GET api/history?days=<n>` (never fewer than 14, since each tile's shape is the last 14 days) and the cockpit's three routes, for the same scope chips. A feed that answers 404 keeps no history, and the page says so.
+History is its own page, `history.html`, next to `index.html` and built from the same `app.js` (its `#app` carries `data-page="history"`), so its URLs stay relative to the page. The header's History link and the cockpit's links open it. The scope, a repo within it and the range are in the query (`history.html?scope=<key>&repo=<repo>&days=30`), so a reload or a shared link lands on the same view; a `repo` narrows the page to that repo until its chip is cleared. It reads `GET api/history?days=<n>` (never fewer than 14, since each tile's shape is the last 14 days) and the cockpit's three routes, for the same scope chips. A feed that answers 404 keeps no history, and the page says so.
 
 Six tiles, over 7, 30 or 90 days: merged per day, runs per day (bars), start to merge, waiting on the operator, first-pass merges and spend per merge. The history row's Phase 2 fields are all optional: `repo` (so a chip can filter), `firstPassMerged`, `startToMergeMedianSec`, `waitMedianSec` and `waitTotalSec`. A tile whose field the feed doesn't send says "Not available yet". A feed whose rows have no `repo` can't be scoped, and the page says so. The code is `src/history-model.ts` (pure) and `src/history.ts`; `test/history.test.ts` has the cases.
 

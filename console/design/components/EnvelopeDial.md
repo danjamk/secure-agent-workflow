@@ -24,3 +24,9 @@ The consumer provides: spend now, caution threshold, daily limit, forecast at mi
 - Depth stays 4b subtle: two-stop fades only, one highlight, one shadow. No chrome, no reflections beyond the faint glass arc.
 - Pager Phase 1 uses the collapsed form: a `BulletBar` row for spend plus the runway line.
 - Per-run budgets (tokens, wall-clock, cost) use `BulletBar`, not this dial.
+
+## Compact form (Phase 2 cockpit)
+
+`oc-spend`: a 240° arc without the needle housing or runway toggle, for the cockpit band. Blue fill to spend (`.fill`, red past the near-limit fraction with `.fill--near`), a faint red band from 80% to the limit (`.near`), a red limit tick (`.limit`), a hollow forecast marker on the rim (`.forecast`), spend and "OF $75 LIMIT" in the middle. Under it, `oc-spend__foot`: the forecast and the runway line. Under 700px it becomes `oc-spend__strip`: a bullet bar with the same band and a forecast tick.
+
+The caution zone is red here, not amber: in Phase 2 yellow means only "waiting on me".
