@@ -46,6 +46,8 @@ export type StacksOptions = {
   tab: StackTab;
   /** The feed is lost: cards dim. */
   lost: boolean;
+  /** While lost, the time of the last fresh update; elapsed times stop there. Null when none has arrived. */
+  asOf?: number | null;
   /** Extra lines under a run's card, such as the stop log. */
   detail?: (run: Run) => HTMLElement[];
 };
@@ -124,14 +126,26 @@ export function stacks(o: StacksOptions): HTMLElement {
   const running = runningRuns(view.runs.runs);
   const withDetail = (card: HTMLElement, run: Run) => {
     card.setAttribute("data-state", run.state);
-    append(card, ...(o.detail?.(run) ?? []));
+    const extra = o.detail?.(run) ?? [];
+    if (extra.length > 0) {
+      const box = el("div", { attrs: { "data-part": "run-detail" } }, ...extra);
+      box.style.setProperty("grid-column", "1 / -1");
+      append(card, box);
+    }
     if (o.tabs) for (const stop of card.querySelectorAll<HTMLElement>(".oc-stop")) stop.style.setProperty("height", `${HIT_PX}px`);
     return dim(card, lost);
   };
   const runningCards = running.map((run) => {
-    const card = withDetail(runningCard(run, { now, stops, stopAvailable: view.factory.stopAvailable }), run);
+    const clock = lost && o.asOf != null ? o.asOf : now;
+    const card = withDetail(runningCard(run, { now: clock, stops, stopAvailable: view.factory.stopAvailable }), run);
     // A lost feed can't say the run is still running.
-    if (lost) for (const stage of card.querySelectorAll('[data-part="stage"]')) stage.textContent = "running?";
+    if (lost) {
+      for (const stage of card.querySelectorAll('[data-part="stage"]')) stage.textContent = "running?";
+      for (const t of card.querySelectorAll<HTMLElement>('[data-part="elapsed"]')) {
+        t.classList.add("oc-stale");
+        t.style.setProperty("text-decoration", "line-through");
+      }
+    }
     return card;
   });
   const pauses = nowView(view.runs, view.factory).pauses;
@@ -150,16 +164,16 @@ export function stacks(o: StacksOptions): HTMLElement {
   const grid = el(
     "div",
     { class: "oc-stacks", attrs: { "data-part": "stacks" } },
-    column("waiting", counts.waiting, active("waiting"), ...(waitingCards.length > 0 ? waitingCards : [stripNote(empty("waiting-empty", "Nothing waiting on you.", merged === null ? "" : `${merged} merged in the last 24 hours.`))])),
+    column("waiting", counts.waiting, active("waiting"), ...(waitingCards.length > 0 ? waitingCards : [dim(stripNote(empty("waiting-empty", "Nothing waiting on you.", merged === null ? "" : `${merged} merged in the last 24 hours.`)), lost)])),
     column(
       "running",
       counts.running,
       active("running"),
       ...(runningCards.length > 0
         ? runningCards
-        : [empty("running-empty", "Nothing running", ...pauses.map(({ source, pause }) => `${source ?? "Queue"} ${pauseText(pause)}`))]),
+        : [dim(empty("running-empty", "Nothing running", ...pauses.map(({ source, pause }) => `${source ?? "Queue"} ${pauseText(pause)}`)), lost)]),
     ),
-    column("recent", counts.recent, active("recent"), ...(recentNodes.length > 0 ? recentNodes : [empty("recent-empty", "Nothing finished in the last 24 hours.")])),
+    column("recent", counts.recent, active("recent"), ...(recentNodes.length > 0 ? recentNodes : [dim(empty("recent-empty", "Nothing finished in the last 24 hours."), lost)])),
   );
   const wrap = el("div", { attrs: { "data-part": "stacks-block" } }, o.tabs ? tabBar(counts, o.tab) : null, grid);
   wrap.style.setProperty("display", "flex");

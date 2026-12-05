@@ -133,6 +133,27 @@ describe("the stacks at each width", () => {
     again.app.stop();
   });
 
+  it("keeps elapsed time at the last fresh update when the feed is lost, and strikes it through", async () => {
+    vi.useFakeTimers({ now: START });
+    let down = false;
+    const flaky: Fetch = (url, init) => (down ? Promise.resolve(new Response("no", { status: 500 })) : feed(url, init));
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    const app = startApp({ root, fetch: flaky, matchMedia: matchMediaAt(1440) });
+    await vi.advanceTimersByTimeAsync(0);
+    down = true;
+    await vi.advanceTimersByTimeAsync(60_000);
+    const before = root.querySelector('[data-tab="running"] [data-part="elapsed"]');
+    await vi.advanceTimersByTimeAsync(30 * 60_000);
+    const after = root.querySelector('[data-tab="running"] [data-part="elapsed"]');
+    expect(after).not.toBeNull();
+    {
+      expect(after!.classList.contains("oc-stale")).toBe(true);
+      expect(after!.textContent).toBe(before!.textContent);
+    }
+    app.stop();
+  });
+
   it("makes Stop 44px high on the phone", async () => {
     vi.useFakeTimers({ now: START });
     const { root, app } = await bootAt(390);

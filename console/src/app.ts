@@ -915,7 +915,7 @@ function floor(
   tab: StackTab,
 ): HTMLElement {
   const pad = layout === "pager" ? "12px 16px 24px" : `20px ${SHELL.pad}px`;
-  const body = stacks({ view: band.view, now, stops, scope: { key: band.chip.key, all: band.chip.repos === null }, tabs, tab, lost: feed.state === "lost", detail: (run) => pagerStopLog(run, feed.state === "lost", stops) });
+  const body = stacks({ view: band.view, now, stops, scope: { key: band.chip.key, all: band.chip.repos === null }, tabs, tab, lost: feed.state === "lost", asOf: feed.state === "lost" ? feed.lastFreshAt : null, detail: (run) => pagerStopLog(run, feed.state === "lost", stops) });
   const spend =
     layout === "pager"
       ? pagerSection("oc-spend-h-pager", "spend", "4px 0 12px", pagerHead("oc-spend-h-pager", "Spend today"), crossNote(full), degraded(spendStrip(spendView(full.factory, now)), feed.state === "lost"), degraded(subscriptionBlock(subscriptionView(full.factory, now)), feed.state === "lost"), ((shares) => shares && degraded(shares, feed.state === "lost"))(useBySource(shareView(full.factory))))
