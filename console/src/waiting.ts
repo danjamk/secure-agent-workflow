@@ -108,12 +108,19 @@ export function copyControl(command: WaitingCommand, host: HTMLElement, options:
   let well: HTMLElement | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
+  let pending = false;
+
   const idle = () => {
     button.classList.remove("oc-copy--done");
     button.textContent = "Copy";
+    // Clear the live region so the next copy's identical text is announced again.
+    status.textContent = "";
   };
   const done = () => {
+    // The lines are showing: the button stays "Select text".
+    if (well !== null) return;
     clearTimeout(timer);
+    status.textContent = "";
     button.classList.add("oc-copy--done");
     button.textContent = "Copied";
     status.textContent = copiedAnnouncement(command);
@@ -133,6 +140,8 @@ export function copyControl(command: WaitingCommand, host: HTMLElement, options:
   button.addEventListener("click", () => {
     // Once the lines are showing, the button only selects them.
     if (well !== null) return selectAll(well);
+    // A write is pending: a second click waits for it.
+    if (pending) return;
     const clipboard = options.clipboard ?? browserClipboard;
     let written: Promise<void>;
     try {
@@ -142,7 +151,12 @@ export function copyControl(command: WaitingCommand, host: HTMLElement, options:
     } catch {
       return refused();
     }
-    written.then(done, refused);
+    pending = true;
+    written
+      .then(done, refused)
+      .finally(() => {
+        pending = false;
+      });
   });
   return [button, status];
 }

@@ -203,6 +203,41 @@ describe("Copy", () => {
     expect(button.classList.contains("oc-copy--done")).toBe(false);
   });
 
+  it("clears the status when Copied ends, so a second copy is announced again", async () => {
+    vi.useFakeTimers();
+    const node = card(multi, () => ({ writeText: () => Promise.resolve() }));
+    const status = node.querySelector("[data-part=copy-status]")!;
+    copyButton(node)!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(text(status)).toBe("Copied 4 lines for butterfly");
+    await vi.advanceTimersByTimeAsync(COPIED_MS);
+    expect(text(status)).toBe("");
+    copyButton(node)!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(text(status)).toBe("Copied 4 lines for butterfly");
+  });
+
+  it("ignores a click while a write is pending, so a late write can't undo Select text", async () => {
+    const writes: Array<{ ok: () => void; fail: () => void }> = [];
+    const writeText = vi.fn(
+      () => new Promise<void>((ok, fail) => writes.push({ ok, fail: () => fail(new Error("denied")) })),
+    );
+    const node = card(multi, () => ({ writeText }));
+    const button = copyButton(node)!;
+    button.click();
+    button.click();
+    expect(writeText).toHaveBeenCalledTimes(1);
+    writes[0]!.fail();
+    await settle();
+    expect(text(button)).toBe("Select text");
+    // A write that resolves after the lines are showing leaves the button alone.
+    button.click();
+    await settle();
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(text(button)).toBe("Select text");
+    expect(node.querySelectorAll(".oc-cmd").length).toBe(1);
+  });
+
   it("copies one line as one line", async () => {
     const writeText = vi.fn(() => Promise.resolve());
     const node = card(byAction("deploy"), () => ({ writeText }));
