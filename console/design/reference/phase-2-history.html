@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase 2: history and trends</title>
+<script src="./phase-2.js"></script>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<style>
+  body { background: linear-gradient(180deg, var(--chassis-top), var(--chassis-bottom) 320px); min-height: 100vh; }
+  main { padding: 20px 28px 32px; display: flex; flex-direction: column; gap: 16px; }
+  .bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .bar .oc-seg { margin-left: auto; }
+  @media (max-width: 699px) { main { padding: 12px; gap: 12px; } .bar .oc-seg { margin-left: 0; } }
+  @media (max-width: 1099px), (pointer: coarse) { .oc-seg__key { height: 40px; padding: 0 16px; } }
+</style>
+</head>
+<body>
+
+<header class="oc-top">
+  <a class="oc-link" href="./phase-2-cockpit.html">← Cockpit</a>
+  <span class="oc-top__name">History and trends</span>
+  <div class="oc-top__end"><span class="oc-ver">from /api/history · updated 14:40</span></div>
+</header>
+
+<main>
+  <div class="bar">
+    <nav class="oc-scope" aria-label="Scope">
+      <button class="oc-scope__chip" aria-pressed="false">All</button>
+      <button class="oc-scope__chip" aria-pressed="true">Kit</button>
+      <button class="oc-scope__chip" aria-pressed="false">Acme</button>
+      <button class="oc-scope__chip" aria-pressed="false">Console</button>
+    </nav>
+    <span class="oc-filter">repo: kit <button type="button" aria-label="Clear the repo filter">×</button></span>
+    <div class="oc-seg" role="tablist" aria-label="Range">
+      <button class="oc-seg__key" role="tab" aria-selected="false">7 days</button>
+      <button class="oc-seg__key" role="tab" aria-selected="true">30 days</button>
+      <button class="oc-seg__key" role="tab" aria-selected="false">90 days</button>
+    </div>
+  </div>
+
+  <section class="oc-trends">
+    <article class="oc-panel oc-trend">
+      <div class="oc-trend__head"><span class="oc-cap">MERGED / DAY</span><span class="oc-trend__delta">▲ 18% vs prior 30 d</span></div>
+      <div class="oc-trend__val"><span class="oc-trend__n">3.4</span><span class="oc-trend__unit">avg · 102 merged</span></div>
+      <svg data-bars="2,4,3,5,1,0,3,4,6,3,2,5,4,5" role="img" aria-label="Merged per day, last 14 days"></svg>
+      <div class="oc-trend__axis"><span>Nov 22</span><span>LAST 14 DAYS</span><span>today</span></div>
+    </article>
+    <article class="oc-panel oc-trend">
+      <div class="oc-trend__head"><span class="oc-cap">RUNS / DAY</span><span class="oc-trend__delta">8% failed</span></div>
+      <div class="oc-trend__val"><span class="oc-trend__n">5.1</span><span class="oc-trend__unit">avg · 153 runs</span></div>
+      <svg data-bars="3,5,4,6,2,1,4,5,7,4,3,6,5,6" data-fail="0,1,0,0,0,0,1,0,1,0,0,0,1,0" role="img" aria-label="Runs per day with failures, last 14 days"></svg>
+      <div class="oc-trend__axis"><span>Nov 22</span><span>LAST 14 DAYS</span><span>today</span></div>
+    </article>
+    <article class="oc-panel oc-trend">
+      <div class="oc-trend__head"><span class="oc-cap">START TO MERGE</span><span class="oc-trend__delta">▼ 12m</span></div>
+      <div class="oc-trend__val"><span class="oc-trend__n">1h 46m</span><span class="oc-trend__unit">median</span></div>
+      <svg data-line="128,121,135,110,117,104,99,112,96,108,101,94,103,106" role="img" aria-label="Median start to merge, last 14 days"></svg>
+      <div class="oc-trend__axis"><span>Nov 22</span><span>LAST 14 DAYS</span><span>today</span></div>
+    </article>
+    <article class="oc-panel oc-trend">
+      <div class="oc-trend__head"><span class="oc-cap">WAITING ON ME</span><span class="oc-trend__delta">9h 10m total</span></div>
+      <div class="oc-trend__val"><span class="oc-trend__n">22m</span><span class="oc-trend__unit">median per item</span></div>
+      <svg data-line="31,28,40,22,19,35,24,18,27,21,16,25,20,22" role="img" aria-label="Median time waiting on the operator, last 14 days"></svg>
+      <div class="oc-trend__axis"><span>Nov 22</span><span>LAST 14 DAYS</span><span>today</span></div>
+    </article>
+    <article class="oc-panel oc-trend">
+      <div class="oc-trend__head"><span class="oc-cap">FIRST-PASS MERGES</span><span class="oc-trend__delta">▲ 4 pts</span></div>
+      <div class="oc-trend__val"><span class="oc-trend__n">71%</span><span class="oc-trend__unit">merged without being sent back</span></div>
+      <svg data-line="64,66,62,70,68,72,69,67,73,70,74,71,72,71" role="img" aria-label="First-pass merge rate, last 14 days"></svg>
+      <div class="oc-trend__axis"><span>Nov 22</span><span>LAST 14 DAYS</span><span>today</span></div>
+    </article>
+    <article class="oc-panel oc-trend">
+      <div class="oc-trend__head"><span class="oc-cap">SPEND / MERGE</span><span class="oc-trend__delta">▼ $0.40</span></div>
+      <div class="oc-trend__val"><span class="oc-trend__n">$5.90</span><span class="oc-trend__unit">API-equivalent</span></div>
+      <svg data-line="6.8,6.4,7.1,6.2,6.6,6.0,5.8,6.3,5.6,6.1,5.7,5.5,6.0,5.9" role="img" aria-label="Spend per merge, last 14 days"></svg>
+      <div class="oc-trend__axis"><span>Nov 22</span><span>LAST 14 DAYS</span><span>today</span></div>
+    </article>
+  </section>
+</main>
+</body>
+</html>

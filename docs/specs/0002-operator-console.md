@@ -85,7 +85,7 @@ The route is in `orchestrator/`, which is tier 3 in this repo, so it is human-au
 5. **No secrets on screen.** Credentials appear by name and status only. Logs arrive redacted (#10); show the `[redacted]` token style.
 6. **The operator is the identity at the console's front door:** Cloudflare Access on the orchestrator feed, the tailnet login on a local host's snapshot feed (ADR-012). Show it quietly; stops are recorded under it.
 7. **The critical path survives a lost feed.** Master caution, the andon strip and Stop keep working when the rich views or the data feed fail, and show a distinct degraded state ("feed lost · 00:14") so the operator knows what is stale.
-8. **Dark theme only** for now.
+8. **Dark by default.** Phase 1 is dark only. Phase 2 adds a light theme (System, Dark or Light, remembered per device); every pair meets AA in both (`console/design/screens/phase-2.md`, Theme).
 9. **No new credentials** (spec 0001). The console reads through the orchestrator and acts through it. On a local host's snapshot feed it reads static files and holds nothing (ADR-012).
 
 ## Shared patterns

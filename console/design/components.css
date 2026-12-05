@@ -196,3 +196,272 @@ body { margin: 0; background: var(--chassis-bottom); color: var(--text-1); font-
 .oc-gauge__face--runway { display: none; }
 .oc-gauge--runway .oc-gauge__face--dial { display: none; }
 .oc-gauge--runway .oc-gauge__face--runway { display: block; }
+
+/* ======================================================================
+   Phase 2: the factory floor cockpit (screens/phase-2.md)
+   Works in both themes. Yellow (--needs) marks only what waits on the operator.
+   ====================================================================== */
+
+/* Light theme: the state colours are dark enough for text there, so filled tokens use the lamp fills */
+[data-theme="light"] .oc-token--blocked { background: var(--caution-bottom); }
+[data-theme="light"] .oc-token--failed { background: var(--warning-bottom); }
+[data-theme="light"] body { background: var(--chassis-bottom); }
+
+/* Header */
+.oc-top { display: flex; align-items: center; gap: var(--space-5); padding: var(--space-5) var(--space-8); border-bottom: 1px solid var(--seam); flex-wrap: wrap; }
+.oc-top__name { font: 600 18px/1 var(--font-sans); letter-spacing: -.3px; }
+.oc-top__end { margin-left: auto; display: flex; align-items: center; gap: var(--space-5); flex-wrap: wrap; }
+.oc-clock { font: 500 13px/1 var(--font-mono); color: var(--text-1); font-variant-numeric: tabular-nums; }
+.oc-clock small { font-size: 11px; color: var(--text-3); margin-left: 3px; }
+.oc-ver { font: 400 11px/1 var(--font-mono); color: var(--text-3); }
+.oc-key--sm { height: 28px; padding: 0 10px; font-size: 12px; }
+
+/* Scope chips: one per project. A waiting count rides on the chip so another project's work is never hidden */
+.oc-scope { display: flex; gap: var(--space-4); overflow-x: auto; scrollbar-width: none; padding: 2px; }
+.oc-scope__chip { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border: 0; border-radius: var(--radius-md); font: 500 13px/1 var(--font-sans); color: var(--text-2); background: transparent; box-shadow: inset 0 0 0 1px var(--seam); cursor: pointer; }
+.oc-scope__chip[aria-pressed="true"] { color: var(--text-1); background: linear-gradient(180deg, var(--key-top), var(--key-bottom)); box-shadow: var(--shadow-key); }
+.oc-scope__chip:focus-visible { outline: 2px solid var(--approval); outline-offset: 2px; }
+.oc-scope__n { display: inline-flex; align-items: center; gap: 4px; font: 500 11px/1 var(--font-mono); color: var(--text-2); }
+.oc-scope__n::before { content: ""; width: 7px; height: 7px; border-radius: 1px; background: var(--needs); }
+
+/* Cockpit band */
+.oc-cockpit { display: grid; grid-template-columns: minmax(0, 1fr) 232px 276px; gap: var(--space-6); align-items: stretch; }
+.oc-cockpit > * { padding: var(--space-6); }
+.oc-sect { display: flex; align-items: baseline; gap: var(--space-4); margin-bottom: var(--space-5); }
+.oc-sect .oc-cap { color: var(--text-2); }
+.oc-sect__end { margin-left: auto; font: 400 11px/1 var(--font-mono); color: var(--text-3); }
+
+/* Work panel: three counts, one stacked bar, a thin bar per repo */
+.oc-counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-6); margin-bottom: var(--space-5); }
+.oc-count { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.oc-count__label { display: flex; align-items: center; gap: 6px; font: 400 9px/1.3 var(--font-label); letter-spacing: .8px; color: var(--text-2); text-transform: uppercase; white-space: nowrap; }
+.oc-count__label::before { content: ""; width: 8px; height: 8px; border-radius: 1px; background: var(--sw); flex: none; }
+.oc-count--needs { --sw: var(--needs); }
+.oc-count--running { --sw: var(--running); }
+.oc-count--queued { --sw: var(--waiting); }
+.oc-count__n { font: 500 40px/1 var(--font-mono); letter-spacing: -1.2px; color: var(--text-1); font-variant-numeric: tabular-nums; }
+.oc-count--zero .oc-count__n { color: var(--text-3); }
+.oc-count__sub { font: 400 11px/1.3 var(--font-mono); color: var(--text-3); white-space: nowrap; }
+
+.oc-stack { display: flex; gap: 2px; height: 14px; border-radius: 2px; overflow: hidden; background: var(--dial-track); }
+.oc-stack > span { flex: var(--n) 0 0; min-width: 3px; }
+.oc-stack--thin { height: 6px; gap: 1px; background: transparent; }
+.oc-fill--needs { background: var(--needs); }
+.oc-fill--running { background: var(--running); }
+.oc-fill--queued { background: var(--waiting); opacity: .55; }
+.oc-fill--held { background: repeating-linear-gradient(135deg, var(--waiting) 0 2px, transparent 2px 4px); opacity: .7; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--waiting) 60%, transparent); }
+.oc-legend { display: flex; gap: var(--space-6); margin-top: 6px; font: 400 10.5px/1.3 var(--font-label); color: var(--text-3); }
+
+.oc-repos { display: flex; flex-direction: column; margin-top: var(--space-5); border-top: 1px solid var(--seam); padding-top: var(--space-4); }
+.oc-repo-row { display: grid; grid-template-columns: 148px minmax(0, 1fr) 92px 14px; align-items: center; gap: var(--space-5); min-height: var(--row-dense); padding: 0 6px; margin: 0 -6px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-2); font: 400 12px/1 var(--font-mono); text-align: left; cursor: pointer; }
+.oc-repo-row:hover { background: color-mix(in oklab, var(--well) 55%, transparent); color: var(--text-1); }
+.oc-repo-row:focus-visible { outline: 2px solid var(--approval); outline-offset: 0; }
+.oc-repo-row__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-1); }
+.oc-repo-row__bar { display: flex; gap: 1px; height: 6px; }
+.oc-repo-row__bar > span { width: calc(var(--n) * var(--unit, 6%)); min-width: 3px; border-radius: 1px; }
+.oc-repo-row__n { font-size: 11px; color: var(--text-3); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.oc-repo-row__n b { color: var(--text-1); font-weight: 500; }
+.oc-repo-row::after { content: "›"; color: var(--text-3); font: 400 14px/1 var(--font-mono); }
+
+/* Spend dial (compact EnvelopeDial, no runway toggle) */
+.oc-spend { display: flex; flex-direction: column; align-items: center; }
+.oc-spend svg { width: 100%; max-width: 200px; height: auto; display: block; }
+.oc-spend .track { fill: none; stroke: var(--dial-track); stroke-width: 9; }
+.oc-spend .fill { fill: none; stroke: var(--running); stroke-width: 9; }
+.oc-spend .fill--near { stroke: var(--failed); }
+.oc-spend .near { fill: none; stroke: var(--failed); stroke-width: 2; opacity: .45; }
+.oc-spend .limit { stroke: var(--failed); stroke-width: 2.5; }
+.oc-spend .forecast { fill: none; stroke: var(--text-2); stroke-width: 1.5; }
+.oc-spend .val { font: 500 24px/1 var(--font-mono); fill: var(--text-1); letter-spacing: -.5px; }
+.oc-spend .sub { font: 400 10px/1 var(--font-mono); fill: var(--text-3); }
+.oc-spend__foot { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 3px; font: 400 11px/1.3 var(--font-mono); color: var(--text-3); margin-top: 2px; text-align: center; }
+.oc-spend__foot b { color: var(--text-1); font-weight: 500; }
+
+.oc-spend__strip { display: none; width: 100%; }
+.oc-spend__bar { position: relative; height: 10px; border-radius: 2px; background: linear-gradient(90deg, var(--dial-track) 0 var(--near), color-mix(in oklab, var(--failed) 22%, var(--dial-track)) var(--near) 100%); }
+.oc-spend__bar > span { position: absolute; left: 0; top: 2px; bottom: 2px; width: var(--v); border-radius: 1px; background: var(--running); }
+.oc-spend__bar > i { position: absolute; top: -3px; bottom: -3px; left: var(--f); width: 2px; background: var(--text-2); }
+.oc-spend__row { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; font: 400 11px/1.3 var(--font-mono); color: var(--text-3); }
+.oc-spend__row b { font: 500 20px/1 var(--font-mono); color: var(--text-1); letter-spacing: -.4px; }
+
+/* Last 24 hours */
+.oc-day { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-5) var(--space-6); }
+.oc-fig { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.oc-fig__label { font: 400 9px/1.3 var(--font-label); letter-spacing: .8px; color: var(--text-2); text-transform: uppercase; }
+.oc-fig__n { font: 500 24px/1 var(--font-mono); letter-spacing: -.5px; color: var(--text-1); font-variant-numeric: tabular-nums; }
+.oc-fig__sub { font: 400 11px/1.2 var(--font-mono); color: var(--text-3); }
+.oc-link { display: inline-flex; align-items: center; gap: 6px; min-height: var(--row-dense); font: 500 13px/1 var(--font-sans); color: var(--text-1); text-decoration: none; }
+.oc-link:hover, .oc-link:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+.oc-link:focus-visible { outline: 2px solid var(--approval); outline-offset: 2px; border-radius: var(--radius-xs); }
+
+/* Card stacks */
+.oc-stacks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-6); align-items: start; }
+.oc-stackcol { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.oc-stackcol__head { display: flex; align-items: baseline; gap: var(--space-4); margin: 0 0 2px; font: 600 15px/1.2 var(--font-sans); }
+.oc-stackcol__n { font: 500 12px/1 var(--font-mono); color: var(--text-2); }
+.oc-stackcol__more { font: 400 12px/1 var(--font-mono); color: var(--text-2); text-decoration: none; padding: var(--space-4) 0; }
+.oc-stackcol__more:hover { color: var(--text-1); text-decoration: underline; }
+.oc-tabs { display: none; }
+
+.oc-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px var(--space-5); padding: 9px var(--space-5) 9px var(--space-5); border-radius: var(--radius-panel); background: linear-gradient(180deg, var(--panel-top), var(--panel-bottom)); box-shadow: var(--shadow-panel); min-height: var(--hit); }
+.oc-card--waiting { padding-left: calc(var(--space-5) + 4px); box-shadow: var(--shadow-panel), inset 4px 0 0 var(--needs); }
+.oc-card__l1 { display: flex; align-items: center; gap: var(--space-4); min-width: 0; font: 400 12px/1.3 var(--font-mono); color: var(--text-2); white-space: nowrap; }
+.oc-card__l1 { overflow: hidden; }
+.oc-card__l1 > * { flex: none; }
+.oc-card__l1 > .oc-issue, .oc-card__l1 > .oc-card__ref { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.oc-card__l1 .oc-issue { font-family: var(--font-mono); font-size: 12px; }
+.oc-card__age { color: var(--text-3); }
+.oc-card__l2 { grid-column: 1; min-width: 0; font: 400 13px/1.35 var(--font-sans); color: var(--text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.oc-card__l3 { grid-column: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-4); font: 400 11px/1.3 var(--font-mono); color: var(--text-3); white-space: nowrap; overflow: hidden; }
+.oc-card__side { grid-column: 2; grid-row: 1 / span 3; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.oc-card__time { font: 500 13px/1 var(--font-mono); color: var(--text-1); font-variant-numeric: tabular-nums; }
+.oc-card__go { height: 32px; padding: 0 12px; font-size: 13px; }
+.oc-card .oc-stop { height: 32px; padding: 0 12px 0 10px; font-size: 12px; }
+
+/* Action label: a colour per type, on its own ground. Shape (the word) carries it; colour confirms */
+.oc-act { --a: var(--text-2); --a-bg: var(--well); display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: var(--radius-xs); font: 700 10px/1 var(--font-label); letter-spacing: .8px; color: var(--a); background: var(--a-bg); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--a) 35%, transparent); flex: none; }
+.oc-act--merge { --a: var(--act-merge); --a-bg: var(--act-merge-bg); }
+.oc-act--answer { --a: var(--act-answer); --a-bg: var(--act-answer-bg); }
+.oc-act--handson { --a: var(--act-handson); --a-bg: var(--act-handson-bg); }
+.oc-act--unstick { --a: var(--act-unstick); --a-bg: var(--act-unstick-bg); }
+.oc-act--deploy { --a: var(--act-deploy); --a-bg: var(--act-deploy-bg); }
+.oc-act--plan { --a: var(--act-plan); --a-bg: var(--act-plan-bg); }
+
+/* Copy: one button for every line of a command. The command is never shown on the card */
+.oc-copy { min-width: 84px; justify-content: center; }
+.oc-copy::before { content: ""; width: 12px; height: 12px; flex: none; background: currentColor; -webkit-mask: var(--oc-icon-copy) center / contain no-repeat; mask: var(--oc-icon-copy) center / contain no-repeat; opacity: .8; }
+.oc-copy--done { color: var(--act-merge); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--act-merge) 45%, transparent); background: var(--act-merge-bg); }
+.oc-copy--done::before { -webkit-mask-image: var(--oc-icon-check); mask-image: var(--oc-icon-check); }
+:root { --oc-icon-copy: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='9' width='13' height='13' rx='2'/%3E%3Cpath d='M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1'/%3E%3C/svg%3E"); --oc-icon-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E"); }
+.oc-cmd { grid-column: 1 / -1; margin-top: 6px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--well); box-shadow: var(--shadow-well); font: 400 12px/1.5 var(--font-mono); color: var(--text-1); white-space: pre-wrap; user-select: all; }
+
+/* Running card: dot, budget bar */
+.oc-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--running); flex: none; animation: oc-pulse 1.6s cubic-bezier(.2,0,0,1) infinite; }
+.oc-budget { grid-column: 1; display: flex; align-items: center; gap: var(--space-4); margin-top: 3px; }
+.oc-budget__bar { flex: 1; max-width: 160px; height: 3px; border-radius: 2px; background: var(--dial-track); overflow: hidden; }
+.oc-budget__bar span { display: block; height: 100%; width: var(--v); background: var(--running); }
+.oc-budget--high .oc-budget__bar span { background: var(--failed); }
+.oc-budget__n { font: 400 11px/1 var(--font-mono); color: var(--text-3); }
+
+/* Recent badges: outlined, because done work recedes */
+.oc-badge { --b: var(--text-2); display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: var(--radius-xs); font: 700 10px/1 var(--font-label); letter-spacing: .8px; color: var(--b); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--b) 45%, transparent); flex: none; }
+.oc-badge--merged { --b: var(--merged); }
+.oc-badge--sent { --b: var(--waiting); }
+.oc-badge--failed { --b: var(--failed); }
+.oc-badge--deployed { --b: var(--act-deploy); }
+.oc-badge--rolledback { --b: var(--failed); }
+.oc-card--recent { min-height: 0; padding-top: 8px; padding-bottom: 8px; }
+
+/* Deploy panel */
+.oc-deploy { padding: var(--space-6); }
+.oc-deploy__table { display: grid; grid-template-columns: minmax(150px, 1.4fr) 96px minmax(170px, 1.6fr) 130px auto; column-gap: 0; align-items: center; }
+.oc-deploy__table > * { padding-right: var(--space-6); }
+.oc-deploy__table > :nth-child(5n) { padding-right: 0; }
+.oc-deploy__th { font: 400 9px/1.3 var(--font-label); letter-spacing: .8px; color: var(--text-2); text-transform: uppercase; padding-bottom: 6px; border-bottom: 1px solid var(--seam); }
+.oc-deploy__td { min-height: var(--hit); display: flex; align-items: center; gap: var(--space-4); border-bottom: 1px solid var(--seam); font: 400 12px/1.3 var(--font-mono); color: var(--text-2); min-width: 0; }
+.oc-deploy__td--name { font: 500 13px/1.3 var(--font-sans); color: var(--text-1); }
+.oc-deploy__td--end { justify-content: flex-end; }
+.oc-sha { font: 500 12px/1 var(--font-mono); color: var(--text-1); }
+.oc-sha--dim { color: var(--text-3); font-weight: 400; }
+.oc-dstate { --s: var(--text-3); display: inline-flex; align-items: center; gap: 6px; font: 400 10.5px/1.3 var(--font-label); color: var(--s); }
+.oc-dstate::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--s); flex: none; }
+.oc-dstate--current { --s: var(--text-3); }
+.oc-dstate--current::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--text-3); }
+.oc-dstate--ready { --s: var(--act-deploy); }
+.oc-dstate--deploying { --s: var(--running); }
+.oc-dstate--deploying::before { animation: oc-pulse 1.6s cubic-bezier(.2,0,0,1) infinite; }
+.oc-dstate--rolledback, .oc-dstate--failed { --s: var(--failed); }
+.oc-dstate--rolledback::before, .oc-dstate--failed::before { border-radius: 1px; transform: rotate(45deg); }
+.oc-deploy__note { grid-column: 1 / -1; padding: 8px 0 10px; border-bottom: 1px solid var(--seam); font: 400 12px/1.5 var(--font-mono); color: var(--text-2); }
+
+.oc-deploy__sub { display: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 11px/1.3 var(--font-mono); color: var(--text-3); }
+
+/* Hold to deploy: the Stop mechanics on a primary key. Stop's colours stay Stop's */
+.oc-hold { position: relative; overflow: hidden; white-space: nowrap; }
+.oc-hold__ring { width: 16px; height: 16px; flex: none; }
+.oc-hold__ring circle { fill: none; stroke-width: 2; }
+.oc-hold__ring .track { stroke: rgba(244,248,255,.35); }
+.oc-hold__ring .fill { stroke: var(--text-bright); stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; }
+.oc-key--sm .oc-hold__ring { width: 14px; height: 14px; }
+
+/* Deploy steps: fetching → checks verified → installing → waiting for runs → restarting → healthy */
+.oc-steps { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; padding: 10px 0 12px; border-bottom: 1px solid var(--seam); }
+.oc-step { --s: var(--dial-track); display: flex; flex-direction: column; gap: 6px; font: 400 10.5px/1.3 var(--font-label); color: var(--text-3); }
+.oc-step::before { content: ""; height: 4px; border-radius: 2px; background: var(--s); }
+.oc-step small { font: 400 11px/1 var(--font-mono); color: var(--text-3); }
+.oc-step--done { --s: var(--running); color: var(--text-2); }
+.oc-step--now { --s: var(--running); color: var(--text-1); }
+.oc-step--now::before { background: linear-gradient(90deg, var(--running) 0 var(--p, 50%), var(--dial-track) var(--p, 50%)); }
+.oc-step--bad { --s: var(--failed); color: var(--failed); }
+
+/* History: trend tiles */
+.oc-trends { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-6); }
+.oc-trend { padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); }
+.oc-trend__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); }
+.oc-trend__val { display: flex; align-items: baseline; gap: var(--space-4); }
+.oc-trend__n { font: 500 30px/1 var(--font-mono); letter-spacing: -.8px; color: var(--text-1); font-variant-numeric: tabular-nums; }
+.oc-trend__unit { font: 400 12px/1 var(--font-mono); color: var(--text-2); }
+.oc-trend__delta { font: 400 11px/1 var(--font-mono); color: var(--text-2); }
+.oc-trend svg { width: 100%; height: 64px; display: block; overflow: visible; }
+.oc-trend .bar { fill: var(--text-3); }
+.oc-trend .bar--last { fill: var(--text-1); }
+.oc-trend .bar--fail { fill: var(--failed); }
+.oc-trend .line { fill: none; stroke: var(--text-2); stroke-width: 1.5; stroke-linejoin: round; }
+.oc-trend .area { fill: color-mix(in oklab, var(--text-2) 12%, transparent); }
+.oc-trend .dot { fill: var(--text-1); }
+.oc-trend .base { stroke: var(--seam); stroke-width: 1; }
+.oc-trend__axis { display: flex; justify-content: space-between; font: 400 10px/1 var(--font-mono); color: var(--text-3); }
+.oc-filter { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 6px 0 10px; border-radius: var(--radius-md); font: 500 12px/1 var(--font-mono); color: var(--text-1); background: var(--well); box-shadow: inset 0 0 0 1px var(--seam); }
+.oc-filter button { width: 24px; height: 24px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-2); font: 400 14px/1 var(--font-mono); cursor: pointer; }
+
+/* Layout: three columns from 1100px, two from 700px, tabs below 700px */
+@media (max-width: 1099px) {
+  .oc-cockpit { grid-template-columns: 1fr 1fr; }
+  .oc-cockpit > .oc-work { grid-column: 1 / -1; }
+  .oc-stacks { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .oc-stackcol--waiting { grid-row: span 2; }
+  .oc-trends { grid-template-columns: 1fr 1fr; }
+  .oc-deploy__table { grid-template-columns: minmax(0, 1fr) 112px auto; }
+  .oc-deploy__table .oc-deploy__c-running, .oc-deploy__table .oc-deploy__c-ready { display: none; }
+  .oc-deploy__td--name { flex-direction: column; align-items: flex-start; justify-content: center; gap: 3px; padding: 6px 0; }
+  .oc-deploy__sub { display: block; }
+}
+@media (max-width: 1099px), (pointer: coarse) {
+  .oc-repo-row, .oc-link { min-height: var(--hit); }
+  .oc-scope__chip { height: var(--hit); padding: 0 14px; }
+  .oc-card__go, .oc-card .oc-stop, .oc-key--sm { height: var(--hit); }
+}
+@media (max-width: 699px) {
+  .oc-top { padding: var(--space-4) var(--space-6); gap: var(--space-4); }
+  .oc-cockpit { grid-template-columns: 1fr; gap: var(--space-4); }
+  .oc-cockpit > * { padding: var(--space-5); }
+  .oc-count__n { font-size: 30px; }
+  .oc-top .oc-ver { display: none; }
+  .oc-top__end { margin-left: 0; width: 100%; justify-content: flex-end; }
+  .oc-spend svg, .oc-spend__foot { display: none; }
+  .oc-spend__strip { display: block; }
+  .oc-day { grid-template-columns: repeat(4, 1fr); gap: var(--space-4); }
+  .oc-fig__n { font-size: 18px; }
+  .oc-fig__label { font-size: 8px; }
+  .oc-fig__sub { display: none; }
+  .oc-counts { gap: var(--space-5); }
+  .oc-repo-row { grid-template-columns: 112px minmax(0, 1fr) 70px 10px; gap: var(--space-4); }
+  .oc-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 2px; border-radius: var(--radius-md); background: var(--seam); box-shadow: var(--shadow-bezel); position: sticky; top: 0; z-index: 2; }
+  .oc-tab { height: var(--hit); display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 0; border-radius: var(--radius-sm); font: 500 14px/1 var(--font-sans); color: var(--text-2); background: transparent; cursor: pointer; }
+  .oc-tab[aria-selected="true"] { color: var(--text-1); background: linear-gradient(180deg, var(--key-top), var(--key-bottom)); box-shadow: var(--shadow-key); }
+  .oc-tab__n { font: 500 12px/1 var(--font-mono); color: var(--text-2); display: inline-flex; align-items: center; gap: 4px; }
+  .oc-tab__n--needs::before { content: ""; width: 7px; height: 7px; border-radius: 1px; background: var(--needs); }
+  .oc-stacks { grid-template-columns: 1fr; }
+  .oc-stackcol { display: none; }
+  .oc-stackcol[data-active] { display: flex; }
+  .oc-stackcol__head { display: none; }
+  .oc-trends { grid-template-columns: 1fr; }
+  .oc-deploy { padding: var(--space-5); }
+  .oc-deploy__table { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .oc-deploy__table > * { padding-right: var(--space-4); }
+  .oc-deploy__th { display: none; }
+  .oc-steps { grid-template-columns: 1fr; gap: 2px; }
+  .oc-step { flex-direction: row; align-items: center; gap: 10px; min-height: 24px; }
+  .oc-step::before { width: 4px; height: 16px; flex: none; }
+  .oc-step--now::before { background: var(--running); }
+}

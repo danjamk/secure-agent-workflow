@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase 2: cockpit and card stacks</title>
+<script src="./phase-2.js"></script>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<style>
+  /* Artboard frame only */
+  body { background: linear-gradient(180deg, var(--chassis-top), var(--chassis-bottom) 320px); min-height: 100vh; }
+  main { padding: 20px 28px 32px; display: flex; flex-direction: column; gap: 16px; }
+  @media (max-width: 699px) { main { padding: 12px 12px 24px; gap: 12px; } }
+</style>
+</head>
+<body>
+
+<header class="oc-top">
+  <span class="oc-top__name">Operator console</span>
+  <span class="oc-clock">14:42:07<small>CT</small></span>
+  <div class="oc-top__end">
+    <span class="oc-ver">console 0.1.84 · 4799384</span>
+    <span class="oc-feed"><span class="oc-feed__dot"></span>live · 14:41</span>
+    <button class="oc-key oc-key--sm" type="button">Refresh</button>
+    <button class="oc-key oc-key--sm" type="button">Check now</button>
+    <span class="oc-ver">@danjamk</span>
+  </div>
+</header>
+
+<main>
+  <nav class="oc-scope" aria-label="Scope">
+    <button class="oc-scope__chip" aria-pressed="true">All <span class="oc-scope__n">6</span></button>
+    <button class="oc-scope__chip" aria-pressed="false">Kit <span class="oc-scope__n">2</span></button>
+    <button class="oc-scope__chip" aria-pressed="false">Acme <span class="oc-scope__n">3</span></button>
+    <button class="oc-scope__chip" aria-pressed="false">Console <span class="oc-scope__n">1</span></button>
+  </nav>
+
+  <section class="oc-cockpit" aria-label="Cockpit">
+    <div class="oc-panel oc-work">
+      <div class="oc-sect"><span class="oc-cap">WORK</span><span class="oc-sect__end">4 repos · slots 3/4</span></div>
+      <div class="oc-counts">
+        <div class="oc-count oc-count--needs"><span class="oc-count__label">Waiting on me</span><span class="oc-count__n">6</span><span class="oc-count__sub">oldest 2 h</span></div>
+        <div class="oc-count oc-count--running"><span class="oc-count__label">Running</span><span class="oc-count__n">3</span><span class="oc-count__sub">longest 31m</span></div>
+        <div class="oc-count oc-count--queued"><span class="oc-count__label">Queued</span><span class="oc-count__n">7</span><span class="oc-count__sub">5 ready · 2 held</span></div>
+      </div>
+      <div class="oc-stack" role="img" aria-label="6 waiting on me, 3 running, 7 queued">
+        <span class="oc-fill--needs" style="--n:6"></span><span class="oc-fill--running" style="--n:3"></span><span class="oc-fill--queued" style="--n:5"></span><span class="oc-fill--held" style="--n:2"></span>
+      </div>
+      <div class="oc-repos">
+        <button class="oc-repo-row" type="button" aria-label="kit: 2 waiting, 1 running, 3 queued. Open history"><span class="oc-repo-row__name">kit</span><span class="oc-repo-row__bar"><span class="oc-fill--needs" style="--n:2"></span><span class="oc-fill--running" style="--n:1"></span><span class="oc-fill--queued" style="--n:2"></span><span class="oc-fill--held" style="--n:1"></span></span><span class="oc-repo-row__n"><b>2</b> · 1 · 3</span></button>
+        <button class="oc-repo-row" type="button" aria-label="acme-web: 2 waiting, 1 running, 1 queued. Open history"><span class="oc-repo-row__name">acme-web</span><span class="oc-repo-row__bar"><span class="oc-fill--needs" style="--n:2"></span><span class="oc-fill--running" style="--n:1"></span><span class="oc-fill--queued" style="--n:1"></span></span><span class="oc-repo-row__n"><b>2</b> · 1 · 1</span></button>
+        <button class="oc-repo-row" type="button" aria-label="acme-api: 1 waiting, 0 running, 2 queued. Open history"><span class="oc-repo-row__name">acme-api</span><span class="oc-repo-row__bar"><span class="oc-fill--needs" style="--n:1"></span><span class="oc-fill--queued" style="--n:1"></span><span class="oc-fill--held" style="--n:1"></span></span><span class="oc-repo-row__n"><b>1</b> · 0 · 2</span></button>
+        <button class="oc-repo-row" type="button" aria-label="secure-agent-workflow: 1 waiting, 1 running, 1 queued. Open history"><span class="oc-repo-row__name">secure-agent-workflow</span><span class="oc-repo-row__bar"><span class="oc-fill--needs" style="--n:1"></span><span class="oc-fill--running" style="--n:1"></span><span class="oc-fill--queued" style="--n:1"></span></span><span class="oc-repo-row__n"><b>1</b> · 1 · 1</span></button>
+      </div>
+    </div>
+
+    <div class="oc-panel oc-spend">
+      <div class="oc-sect" style="align-self: stretch;"><span class="oc-cap">SPEND / TODAY</span><span class="oc-sect__end">API-equivalent</span></div>
+      <svg data-spend="41.20" data-limit="75" data-near="0.8" data-forecast="68" role="img" aria-label="Spend today $41.20 of a $75 limit, forecast $68 by midnight"></svg>
+      <div class="oc-spend__strip">
+        <div class="oc-spend__row"><span><b>$41.20</b> of $75</span><span>◦ $68 by midnight · within limit</span></div>
+        <div class="oc-spend__bar" style="--near: 80%; --v: 55%; --f: 90.7%;" role="img" aria-label="Spend $41.20 of $75, forecast $68"><span></span><i></i></div>
+      </div>
+      <div class="oc-spend__foot"><span>◦ <b>$68</b> forecast by midnight</span><span>within limit today</span></div>
+    </div>
+
+    <div class="oc-panel">
+      <div class="oc-sect"><span class="oc-cap">LAST 24 HOURS</span></div>
+      <div class="oc-day">
+        <div class="oc-fig"><span class="oc-fig__label">PRs merged</span><span class="oc-fig__n">14</span></div>
+        <div class="oc-fig"><span class="oc-fig__label">Runs finished</span><span class="oc-fig__n">21</span><span class="oc-fig__sub">1 failed</span></div>
+        <div class="oc-fig"><span class="oc-fig__label">Spend</span><span class="oc-fig__n">$63.80</span></div>
+        <div class="oc-fig"><span class="oc-fig__label">Sent back</span><span class="oc-fig__n">2</span></div>
+      </div>
+      <a class="oc-link" href="./phase-2-history.html" style="margin-top: 10px;">History and trends →</a>
+    </div>
+  </section>
+
+  <div class="oc-tabs" role="tablist" aria-label="Card stacks">
+    <button class="oc-tab" role="tab" data-tab="waiting">Waiting <span class="oc-tab__n oc-tab__n--needs">6</span></button>
+    <button class="oc-tab" role="tab" data-tab="running">Running <span class="oc-tab__n">3</span></button>
+    <button class="oc-tab" role="tab" data-tab="recent">Recent <span class="oc-tab__n">21</span></button>
+  </div>
+
+  <section class="oc-stacks">
+    <div class="oc-stackcol oc-stackcol--waiting" data-tab="waiting" role="tabpanel">
+      <h2 class="oc-stackcol__head">Waiting on you <span class="oc-stackcol__n">6</span></h2>
+
+      <article class="oc-card oc-card--waiting">
+        <div class="oc-card__l1"><span class="oc-act oc-act--merge">MERGE</span><a class="oc-issue" href="#">kit PR #241</a><span class="oc-card__age">12 min</span></div>
+        <div class="oc-card__l2">Retry the GitHub fetch on 502 · tier 2 · 9/9 checks</div>
+        <div class="oc-card__side"><a class="oc-key oc-key--out oc-card__go" href="#">Open PR</a></div>
+      </article>
+
+      <article class="oc-card oc-card--waiting">
+        <div class="oc-card__l1"><span class="oc-act oc-act--deploy">DEPLOY</span><a class="oc-issue" href="#">Kit dispatcher</a><span class="oc-card__age">8 min</span></div>
+        <div class="oc-card__l2">Command on <span class="oc-mono">butterfly</span> · 1 line · 3 PRs merged</div>
+        <div class="oc-card__side"><button class="oc-key oc-copy oc-card__go" type="button">Copy</button></div>
+      </article>
+
+      <article class="oc-card oc-card--waiting">
+        <div class="oc-card__l1"><span class="oc-act oc-act--answer">ANSWER</span><a class="oc-issue" href="#">acme-web #88</a><span class="oc-card__age">26 min</span></div>
+        <div class="oc-card__l2">“Use /health or /api/health for the smoke test?”</div>
+        <div class="oc-card__side"><a class="oc-key oc-key--out oc-card__go" href="#">Reply</a></div>
+      </article>
+
+      <article class="oc-card oc-card--waiting">
+        <div class="oc-card__l1"><span class="oc-act oc-act--handson">HANDS-ON</span><a class="oc-issue" href="#">acme-api #31</a><span class="oc-card__age">41 min</span></div>
+        <div class="oc-card__l2">Command on <span class="oc-mono">butterfly</span> · 4 lines</div>
+        <div class="oc-card__side"><button class="oc-key oc-copy oc-copy--done oc-card__go" type="button" aria-live="polite">Copied</button></div>
+      </article>
+
+      <article class="oc-card oc-card--waiting">
+        <div class="oc-card__l1"><span class="oc-act oc-act--unstick">UNSTICK</span><a class="oc-issue" href="#">secure-agent-workflow PR #187</a><span class="oc-card__age">1 h</span></div>
+        <div class="oc-card__l2">lint failed · 2 runs · $9.06</div>
+        <div class="oc-card__side"><a class="oc-key oc-key--out oc-card__go" href="#">Open PR</a></div>
+      </article>
+
+      <article class="oc-card oc-card--waiting">
+        <div class="oc-card__l1"><span class="oc-act oc-act--plan">PLAN</span><a class="oc-issue" href="#">acme-web · Wave 4</a><span class="oc-card__age">2 h</span></div>
+        <div class="oc-card__l2">Nothing startable and nothing running</div>
+        <div class="oc-card__side"><a class="oc-key oc-key--out oc-card__go" href="#">Open milestone</a></div>
+      </article>
+    </div>
+
+    <div class="oc-stackcol" data-tab="running" role="tabpanel">
+      <h2 class="oc-stackcol__head">Running <span class="oc-stackcol__n">3</span></h2>
+
+      <article class="oc-card">
+        <div class="oc-card__l1"><span class="oc-dot"></span><a class="oc-issue" href="#">secure-agent-workflow #192</a><span class="oc-card__age">implementing</span></div>
+        <div class="oc-card__l2">History tiles from the history route</div>
+        <div class="oc-budget oc-budget--high"><span class="oc-budget__bar"><span style="--v:84%"></span></span><span class="oc-budget__n">84% · opus-5.5 ▲</span></div>
+        <div class="oc-card__side"><span class="oc-card__time">31m</span><button class="oc-stop" type="button"><svg class="oc-stop__ring" viewBox="0 0 20 20"><circle class="track" cx="10" cy="10" r="8"/><rect class="glyph" x="7" y="7" width="6" height="6" rx="1"/></svg>Hold to stop</button></div>
+      </article>
+
+      <article class="oc-card">
+        <div class="oc-card__l1"><span class="oc-dot"></span><a class="oc-issue" href="#">kit #244</a><span class="oc-card__age">implementing</span></div>
+        <div class="oc-card__l2">Per-source spend in the feed</div>
+        <div class="oc-budget"><span class="oc-budget__bar"><span style="--v:61%"></span></span><span class="oc-budget__n">61% · sonnet-5.5</span></div>
+        <div class="oc-card__side"><span class="oc-card__time">18m</span><button class="oc-stop" type="button"><svg class="oc-stop__ring" viewBox="0 0 20 20"><circle class="track" cx="10" cy="10" r="8"/><rect class="glyph" x="7" y="7" width="6" height="6" rx="1"/></svg>Hold to stop</button></div>
+      </article>
+
+      <article class="oc-card">
+        <div class="oc-card__l1"><span class="oc-dot"></span><a class="oc-issue" href="#">acme-web #91</a><span class="oc-card__age">checks</span></div>
+        <div class="oc-card__l2">Theme toggle on settings</div>
+        <div class="oc-budget"><span class="oc-budget__bar"><span style="--v:22%"></span></span><span class="oc-budget__n">22% · sonnet-5.5</span></div>
+        <div class="oc-card__side"><span class="oc-card__time">7m</span><button class="oc-stop" type="button"><svg class="oc-stop__ring" viewBox="0 0 20 20"><circle class="track" cx="10" cy="10" r="8"/><rect class="glyph" x="7" y="7" width="6" height="6" rx="1"/></svg>Hold to stop</button></div>
+      </article>
+    </div>
+
+    <div class="oc-stackcol" data-tab="recent" role="tabpanel">
+      <h2 class="oc-stackcol__head">Recent <span class="oc-stackcol__n">21 today</span></h2>
+
+      <article class="oc-card oc-card--recent">
+        <div class="oc-card__l1"><span class="oc-badge oc-badge--merged">MERGED</span><a class="oc-issue" href="#">kit #240</a><span class="oc-card__age">18 min ago</span></div>
+        <div class="oc-card__l2">Parse the hands-on block</div>
+        <div class="oc-card__l3">24m · $3.18</div>
+      </article>
+      <article class="oc-card oc-card--recent">
+        <div class="oc-card__l1"><span class="oc-badge oc-badge--deployed">DEPLOYED</span><span>Console server</span><span class="oc-card__age">41 min ago</span></div>
+        <div class="oc-card__l2"><span class="oc-mono">deployed 4799384</span></div>
+        <div class="oc-card__l3">healthy in 38s · @danjamk</div>
+      </article>
+      <article class="oc-card oc-card--recent">
+        <div class="oc-card__l1"><span class="oc-badge oc-badge--sent">SENT BACK</span><a class="oc-issue" href="#">acme-web #87</a><span class="oc-card__age">1 h ago</span></div>
+        <div class="oc-card__l2">Date picker on bookings</div>
+        <div class="oc-card__l3">52m · $6.40</div>
+      </article>
+      <article class="oc-card oc-card--recent">
+        <div class="oc-card__l1"><span class="oc-badge oc-badge--merged">MERGED</span><a class="oc-issue" href="#">secure-agent-workflow #191</a><span class="oc-card__age">1 h ago</span></div>
+        <div class="oc-card__l2">Phase 2 contract and view model</div>
+        <div class="oc-card__l3">1h 12m · $11.90</div>
+      </article>
+      <article class="oc-card oc-card--recent">
+        <div class="oc-card__l1"><span class="oc-badge oc-badge--failed">FAILED</span><a class="oc-issue" href="#">acme-api #30</a><span class="oc-card__age">2 h ago</span></div>
+        <div class="oc-card__l2">Seed script for staging</div>
+        <div class="oc-card__l3">38m · $4.75</div>
+      </article>
+      <article class="oc-card oc-card--recent">
+        <div class="oc-card__l1"><span class="oc-badge oc-badge--rolledback">ROLLED BACK</span><span>Acme dispatcher</span><span class="oc-card__age">3 h ago</span></div>
+        <div class="oc-card__l2"><span class="oc-mono">a51f9e3 → 9c41d2e</span></div>
+        <div class="oc-card__l3">health check failed after restart</div>
+      </article>
+      <a class="oc-stackcol__more" href="./phase-2-history.html">15 more today · History →</a>
+    </div>
+  </section>
+
+  <section class="oc-panel oc-deploy" aria-labelledby="dep-h">
+    <div class="oc-sect"><span class="oc-cap" id="dep-h">DEPLOYS</span><span class="oc-sect__end" style="display: flex; align-items: center; gap: 12px;">1 ready
+      <button class="oc-key oc-key--primary oc-key--sm oc-hold" type="button"><svg class="oc-hold__ring" viewBox="0 0 20 20"><circle class="track" cx="10" cy="10" r="8"/><circle class="fill" cx="10" cy="10" r="8" stroke-dasharray="50.3" stroke-dashoffset="50.3"/></svg>Hold to update all</button></span></div>
+    <div class="oc-deploy__table">
+      <span class="oc-deploy__th">Component</span><span class="oc-deploy__th oc-deploy__c-running">Running</span><span class="oc-deploy__th oc-deploy__c-ready">Ready</span><span class="oc-deploy__th">State</span><span class="oc-deploy__th"></span>
+
+      <span class="oc-deploy__td oc-deploy__td--name">Kit dispatcher<span class="oc-deploy__sub">3b7e0a1 → 8f21c4d · checks passed 12 min ago</span></span>
+      <span class="oc-deploy__td oc-deploy__c-running"><span class="oc-sha">3b7e0a1</span></span>
+      <span class="oc-deploy__td oc-deploy__c-ready"><span class="oc-sha">8f21c4d</span> checks passed 12 min ago</span>
+      <span class="oc-deploy__td"><span class="oc-dstate oc-dstate--ready">ready</span></span>
+      <span class="oc-deploy__td oc-deploy__td--end"><button class="oc-key oc-key--primary oc-key--sm oc-hold" type="button"><svg class="oc-hold__ring" viewBox="0 0 20 20"><circle class="track" cx="10" cy="10" r="8"/><circle class="fill" cx="10" cy="10" r="8" stroke-dasharray="50.3" stroke-dashoffset="50.3"/></svg>Hold to deploy</button></span>
+
+      <span class="oc-deploy__td oc-deploy__td--name">Acme dispatcher<span class="oc-deploy__sub">9c41d2e · rolled back 11:38</span></span>
+      <span class="oc-deploy__td oc-deploy__c-running"><span class="oc-sha">9c41d2e</span></span>
+      <span class="oc-deploy__td oc-deploy__c-ready"><span class="oc-sha oc-sha--dim">a51f9e3</span> rolled back 11:38</span>
+      <span class="oc-deploy__td"><span class="oc-dstate oc-dstate--rolledback">rolled back</span></span>
+      <span class="oc-deploy__td oc-deploy__td--end"></span>
+
+      <span class="oc-deploy__td oc-deploy__td--name">Factory dispatcher<span class="oc-deploy__sub">4799384</span></span>
+      <span class="oc-deploy__td oc-deploy__c-running"><span class="oc-sha">4799384</span></span>
+      <span class="oc-deploy__td oc-deploy__c-ready"><span class="oc-sha oc-sha--dim">—</span></span>
+      <span class="oc-deploy__td"><span class="oc-dstate oc-dstate--current">current</span></span>
+      <span class="oc-deploy__td oc-deploy__td--end"></span>
+
+      <span class="oc-deploy__td oc-deploy__td--name" style="border-bottom: 0;">Console server<span class="oc-deploy__sub">4799384</span></span>
+      <span class="oc-deploy__td oc-deploy__c-running" style="border-bottom: 0;"><span class="oc-sha">4799384</span></span>
+      <span class="oc-deploy__td oc-deploy__c-ready" style="border-bottom: 0;"><span class="oc-sha oc-sha--dim">—</span></span>
+      <span class="oc-deploy__td" style="border-bottom: 0;"><span class="oc-dstate oc-dstate--current">current</span></span>
+      <span class="oc-deploy__td oc-deploy__td--end" style="border-bottom: 0;"></span>
+    </div>
+  </section>
+</main>
+</body>
+</html>

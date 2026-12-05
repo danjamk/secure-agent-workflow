@@ -1,17 +1,20 @@
 # Operator console design
 
-The visual system and Phase 1 screens for the operator console (spec 0002). Direction 4b subtle, dark theme only. Built in Claude Design; this folder is the copy the build uses.
+The visual system and the Phase 1 and Phase 2 screens for the operator console (spec 0002). Direction 4b subtle. Phase 1 is dark only; from Phase 2 there is a light theme too. Built in Claude Design; this folder is the copy the build uses.
 
 ## Files
 
 | Path | What it is |
 | --- | --- |
-| `tokens.json` | Every color, type style, spacing step, radius and shadow, with a usage note on each. The source of truth for values |
-| `tokens.css` | The same tokens as CSS custom properties. Generated from `tokens.json`; do not edit by hand |
+| `tokens.json` | Every color, type style, spacing step, radius and shadow, with a usage note on each. Colors and shadows carry a dark `value` and a `light` value. The source of truth for values |
+| `tokens.css` | The same tokens as CSS custom properties. Generated from `tokens.json` by `python3 tokens.py`; do not edit by hand |
+| `tokens.py` | The generator. Dark on `:root` and `[data-theme="dark"]`, light on `[data-theme="light"]` |
 | `components.css` | Component styles, `oc-` prefix. Reads only the tokens |
 | `components/<Name>.md` | One spec per component: what it is, variants and states, rules, what the consumer provides |
 | `screens/phase-1.md` | The Phase 1 screens: layout, sections, rows, states, data fields and link-outs |
+| `screens/phase-2.md` | The Phase 2 screens: the cockpit, card stacks, deploy panel and History, at 1440, 720 and 390px, in both themes |
 | `reference/*.dc.html` | The approved Phase 1 artboards as HTML, for exact spacing and copy. They use these stylesheets; open one in a browser to see it |
+| `reference/phase-2-*.html` | The Phase 2 artboards. Responsive: resize the window, add `?theme=light`, or `?tab=running` on a phone width. `phase-2.js` draws their dials and charts from sample values |
 
 Build against `tokens.css` and `components.css`, and match `reference/` for layout and copy. When a screen needs something the system lacks, add it to `tokens.json` and a component spec first.
 
@@ -44,6 +47,8 @@ Operator Console is the visual system for supervising a software factory: AI cod
 Surfaces stack from the outside in: `chassis-top`→`chassis-bottom` frames a product, `panel-top`→`panel-bottom` raises a card, `well` recesses a display. `seam` outlines every panel and key and draws dividers.
 
 Text: `text-1` for primary text and readouts on every ground. `text-2` for descriptions and unlit lamp values. `text-3` for labels and ticks, on `well` only at small sizes; on panels it misses 4.5:1, so use it there only for caps labels next to a stronger value.
+
+Phase 2 adds `needs`, the yellow for "waiting on me" and nothing else, and six action label pairs (`act-merge` on `act-merge-bg`, and answer, handson, unstick, deploy, plan). In Phase 2 screens no other element is yellow: the spend dial's near-limit zone is red.
 
 Run states: `running` (blue signal), `waiting`, `blocked` (amber), `approval` (cyan), `failed` (red), `merged` (neutral, done work recedes), `stopped`. The same hues band instruments: safe in `running`, caution in `blocked`, limit in `failed`.
 
@@ -94,4 +99,4 @@ Motion only when the machine is doing something. Respect `prefers-reduced-motion
 
 ## Components
 
-Controls: `Key`, `Stop`. Annunciation: `MasterCaution`, `AndonStrip`, `FeedStatus`. Status: `StatusGlyph`, `IssueToken`. Alarms: `AlarmCard`. Instruments: `EnvelopeDial`, `BulletBar`, `SlotRing`, `TelemetryTrace`. Data: `LogStep`, `WaveProgress`. All are plain CSS classes in `components/bundle.css` (prefix `oc-`); each component's README lists its classes and states.
+Controls: `Key`, `Stop`. Annunciation: `MasterCaution`, `AndonStrip`, `FeedStatus`. Status: `StatusGlyph`, `IssueToken`. Alarms: `AlarmCard`. Instruments: `EnvelopeDial`, `BulletBar`, `SlotRing`, `TelemetryTrace`. Data: `LogStep`, `WaveProgress`. Phase 2: `ScopeChips`, `WorkBar`, `ActionLabel`, `StackCard` (with the phone tabs), `CopyCommand`, `DeployPanel`, `TrendTile`, and the compact `EnvelopeDial`. All are plain CSS classes in `components/bundle.css` (prefix `oc-`); each component's README lists its classes and states.
