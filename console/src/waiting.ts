@@ -190,9 +190,9 @@ function primaryLink(item: WaitingItem, action: ActionKind): { label: string; hr
     case "unstick":
       return firstLink([pr, issue]);
     case "answer": {
-      // On the PR when there is one, else the handoff note on the issue.
+      // The question is on the issue's handoff note, not the PR: reply there, else on the issue.
       const reply = (url: string | null | undefined): [string, string | null | undefined] => ["Reply", url];
-      return firstLink([reply(item.pr?.url), reply(item.replyUrl), reply(item.issue.url)]);
+      return firstLink([reply(item.replyUrl), reply(item.issue.url)]);
     }
     case "hands_on":
     case "deploy":
@@ -217,6 +217,44 @@ function reference(item: WaitingItem, action: ActionKind, options: WaitingCardOp
 
 const dot = (parts: Array<string | null | false | undefined>) => parts.filter(Boolean).join(" · ");
 
+/** Lines of the question shown before "more". */
+export const QUESTION_LINES = 2;
+
+/** The question's lines as plain text: Markdown stripped, blank lines dropped. */
+function questionLines(question: string | null): string[] {
+  return (question ?? "")
+    .split(/\r?\n/)
+    .map((l) => plainReason(l))
+    .filter((l): l is string => l !== null);
+}
+
+/**
+ * The question as rows, one per line of the note: `.oc-card__l2` is a single clipped
+ * line, so each line gets its own row and the rest sit in hidden rows. The toggle
+ * goes in the line-3 row, outside any clipped line. The issue title when there is none.
+ */
+function questionRows(item: WaitingItem): { rows: HTMLElement[]; toggle: HTMLElement | null } {
+  const lines = questionLines(item.question);
+  if (lines.length === 0) return { rows: [el("div", { class: "oc-card__l2" }, item.issue.title)], toggle: null };
+  const last = lines.length - 1;
+  const rows = lines.map((line, i) => {
+    const text = `${i === 0 ? "“" : ""}${line}${i === last ? "”" : ""}`;
+    const attrs = i < QUESTION_LINES ? {} : { "data-part": "question-more", hidden: "" };
+    return el("div", { class: "oc-card__l2", attrs }, text);
+  });
+  const rest = rows.slice(QUESTION_LINES);
+  if (rest.length === 0) return { rows, toggle: null };
+  const toggle = el("a", { class: "oc-issue", attrs: { href: "#", role: "button", "data-part": "more", "aria-expanded": "false" } }, "more");
+  toggle.addEventListener("click", (event) => {
+    event.preventDefault();
+    const open = rest[0]!.hidden;
+    for (const row of rest) row.hidden = !open;
+    toggle.textContent = open ? "less" : "more";
+    toggle.setAttribute("aria-expanded", String(open));
+  });
+  return { rows, toggle };
+}
+
 /** Line 2: one line of context for the action. The stylesheet truncates it. */
 function context(item: WaitingItem, action: ActionKind, command: WaitingCommand | null): Child[] {
   const title = item.pr?.title ?? item.issue.title;
@@ -226,10 +264,8 @@ function context(item: WaitingItem, action: ActionKind, command: WaitingCommand 
       const tier = parseTierLine(pr?.tierLine ?? null).tier;
       return [dot([title, tier === null ? null : `tier ${tier}`, pr && pr.checksTotal > 0 ? `${pr.checksPassed}/${pr.checksTotal} checks` : null])];
     }
-    case "answer": {
-      const question = plainReason(item.question);
-      return [question === null ? item.issue.title : `“${question}”`];
-    }
+    case "answer":
+      return [item.issue.title]; // unused: waitingCard renders the question as rows
     case "hands_on":
     case "deploy":
       return command === null ? [item.issue.title] : [commandSummary(command)];
@@ -259,7 +295,14 @@ export function waitingCard(item: WaitingItem, options: WaitingCardOptions): HTM
   card.appendChild(
     el("div", { class: "oc-card__l1" }, actionLabel(action), reference(item, action, options), el("span", { class: "oc-card__age" }, age(item.since, options.now))),
   );
-  card.appendChild(el("div", { class: "oc-card__l2" }, ...context(item, action, command)));
+  let toggle: HTMLElement | null = null;
+  if (action === "answer") {
+    const q = questionRows(item);
+    for (const row of q.rows) card.appendChild(row);
+    toggle = q.toggle;
+  } else {
+    card.appendChild(el("div", { class: "oc-card__l2" }, ...context(item, action, command)));
+  }
 
   const link = primaryLink(item, action);
   const side = el("div", { class: "oc-card__side" });
@@ -269,5 +312,13 @@ export function waitingCard(item: WaitingItem, options: WaitingCardOptions): HTM
     side.appendChild(el("a", { class: "oc-key oc-key--out oc-card__go", attrs: { href: link.href, ...OUT_ATTRS, "data-part": "primary" } }, link.label));
   }
   card.appendChild(side);
+  // An answer's PR stays one click away, but isn't the control: the question isn't there.
+  const pr = action === "answer" ? githubHref(item.pr?.url) : null;
+  if (pr !== null || toggle !== null) {
+    const l3 = el("div", { class: "oc-card__l3" });
+    if (toggle !== null) l3.appendChild(toggle);
+    if (pr !== null) l3.appendChild(el("a", { class: "oc-issue", attrs: { href: pr, ...OUT_ATTRS, "data-part": "secondary" } }, "Open PR"));
+    card.appendChild(l3);
+  }
   return card;
 }

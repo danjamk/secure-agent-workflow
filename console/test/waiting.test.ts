@@ -103,13 +103,37 @@ describe("card lines and primary button", () => {
     expect(text(primary(card(byAction("plan"))))).toBe("Open issue");
   });
 
-  it("offers Reply on answer: the handoff note, or the PR when there is one", () => {
+  it("offers Reply on answer: the comment, never the PR, and the issue when there is no question", () => {
     const answer = byAction("answer");
     const reply = primary(card(answer))!;
     expect(text(reply)).toBe("Reply");
     expect(reply.getAttribute("href")).toBe(answer.replyUrl);
-    const withPr = { ...byAction("merge"), actionKind: "answer" as const };
-    expect(primary(card(withPr))!.getAttribute("href")).toBe(withPr.pr!.url);
+    const withPr = { ...byAction("merge"), actionKind: "answer" as const, question: null, replyUrl: null };
+    expect(primary(card(withPr))!.getAttribute("href")).toBe(withPr.issue.url);
+  });
+
+  it("keeps the PR as a secondary link on an answer card", () => {
+    const withPr = { ...byAction("merge"), actionKind: "answer" as const, replyUrl: "https://github.com/o/r/issues/1#issuecomment-9" };
+    const node = card(withPr);
+    const secondary = node.querySelector<HTMLAnchorElement>("[data-part=secondary]")!;
+    expect(secondary.getAttribute("href")).toBe(withPr.pr!.url);
+    expect(node.querySelectorAll("[data-part=primary]").length).toBe(1);
+    expect(primary(node)!.getAttribute("href")).toBe(withPr.replyUrl);
+  });
+
+  it("truncates a long question to two rows with more, outside the clipped lines", () => {
+    const node = card({ ...byAction("answer"), question: "One?\nTwo.\nThree.\nFour." });
+    const rows = [...node.querySelectorAll<HTMLElement>(".oc-card__l2")];
+    expect(rows.map((r) => r.hidden)).toEqual([false, false, true, true]);
+    expect(text(rows[0]!)).toBe("“One?");
+    expect(text(rows[3]!)).toBe("Four.”");
+    const more = node.querySelector<HTMLElement>("[data-part=more]")!;
+    expect(more.closest(".oc-card__l2")).toBeNull();
+    expect(text(more)).toBe("more");
+    more.click();
+    expect(rows.map((r) => r.hidden)).toEqual([false, false, false, false]);
+    expect(text(more)).toBe("less");
+    expect(text(card({ ...byAction("answer"), question: "One?\nTwo." }).querySelector("[data-part=more]"))).toBeNull();
   });
 
   it("quotes the question on an answer card, and gives the failing check on unstick", () => {
