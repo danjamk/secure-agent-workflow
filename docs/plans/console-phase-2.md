@@ -35,6 +35,8 @@ The `factory` dispatcher runs code copied from the kit's (devbox ADR-014), so K-
 | History | A separate page, opened from the cockpit |
 | Design | Claude Design mocks the layout before Wave 3 |
 
+On 2026-12-05 the operator added **Retry** (C-8): a press-and-hold button on a waiting card that sends a reviewed PR back to its agent with the review's findings, shown only when the item's source offers it. Merge and Close stay manual, as links to the PR on GitHub. The source does the retry. The console only asks, as it does for Pause and Resume (ADR-013).
+
 ## Contract changes
 
 All additions are **optional fields**, so today's feeds still validate (the console's checks ignore unknown fields and treat missing optional ones as absent) and each repo can ship on its own. A change goes through a PR to this plan first.
@@ -44,11 +46,19 @@ All additions are **optional fields**, so today's feeds still validate (the cons
 actionKind?: "merge" | "answer" | "hands_on" | "unstick" | "deploy" | "plan";  // `action` stays the #216 {verb, text, then} object
 command?: { account: string; host: string; lines: string[] } | null;  // hands_on and deploy
 // Without `actionKind`, the console derives it: approval → merge, blocked → answer, failed → unstick.
+// `action.verb: "retry"` marks a PR the review sent back, which the source can hand to its agent again (C-8).
 
 // GET /api/factory gains
 last24h?: { merged: number; runsFinished: number; sentBack: number; failed: number; costUsd: number };
 projects?: Array<{ key: string; label: string; repos: string[] }>;  // combined feed only; chip order
 controls.check?: boolean;  // already sent by the kit dispatcher (diligence-kit #240)
+controls.retry?: boolean;  // the source serves POST api/retry (devbox #108, and the kit dispatcher's matching change)
+
+// POST /api/retry, only when the item's source has controls.retry true (C-8).
+// Body { source?: string; pr: number }, Content-Type: application/json. source is required on a
+// combined feed and ignored on a single-source one, as for api/pause.
+// 202 { requestId: string; state: "retrying" }. A PR that isn't waiting with action.verb "retry" is 409,
+// and nothing changes.
 
 // Each source's history log gains one record type
 type WaitRecord = { schema: "wait-record/1"; source: string; repo: string; issue: number;
@@ -137,6 +147,7 @@ Milestone: `Wave 3: Factory floor cockpit`
 | C-4 | Running and Recent cards, shorter than today's; Stop stays press-and-hold on running cards | standard-medium | C-1, design |
 | C-5 | Layout: three columns on desktop, tabs below 700px with counts and Waiting first; 44px targets throughout | standard-medium | C-2, C-3, C-4 |
 | C-6 | The history page: same chips, 7, 30 or 90 days, tiles for merged per day, runs per day, start to merge, waiting on the operator, first-pass merges, spend per merge | standard-high | C-1, D-2 |
+| C-8 | Retry: on a waiting card whose `action.verb` is `retry`, when its source has `controls.retry`, a press-and-hold Retry button like Pause, with the line "Send back to the agent with the review's findings". One `POST api/retry {source, pr}`; the card shows "retrying" until the PR leaves the waiting list or comes back with a later `since`. Merge and Close sit next to it as links to the PR on GitHub. Without `controls.retry`, the card keeps its link-out button | standard-high | C-3 |
 
 #179 (Refresh and Check now) joins this milestone, and its controls land in C-2's header. #108 (the readable transcript) stays outside the wave.
 
@@ -146,3 +157,4 @@ Milestone: `Wave 3: Factory floor cockpit`
 2. **The PLAN action has no producer yet.** A dispatcher could raise it when its open milestone has nothing startable and nothing running. Recommended: add it to K-1 once the cockpit shows the others.
 3. **Copy on iOS** needs the page served over HTTPS, which `tailscale serve` does. A failed copy falls back to "Select text" with the lines shown.
 4. **Commands are run by hand.** The console only copies them; it never runs anything (ADR-010's limit on console authority stands).
+5. **Retry is a write the console asks for, not one it does.** The source checks who asked and runs the retry, as for Pause and Resume (ADR-013). A source without `controls.retry` never shows the button, and Merge and Close stay on GitHub.
