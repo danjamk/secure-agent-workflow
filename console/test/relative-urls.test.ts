@@ -2,7 +2,7 @@
 // build works at / and under a source's path such as /<source>/.
 import { describe, expect, it } from "vitest";
 
-const files = import.meta.glob<string>(["../index.html", "../history.html", "../src/**/*.ts"], {
+const files = import.meta.glob<string>(["../index.html", "../history.html", "../public/boot.js", "../src/**/*.ts"], {
   eager: true,
   query: "?raw",
   import: "default",
@@ -13,7 +13,7 @@ const ROOTED = /\b(?:fetch\s*\(\s*|(?:src|href)\s*=\s*)["'`]\//g;
 
 describe("URLs relative to the page", () => {
   it("reads the page and the client", () => {
-    expect(Object.keys(files)).toEqual(expect.arrayContaining(["../index.html", "../history.html", "../src/api.ts"]));
+    expect(Object.keys(files)).toEqual(expect.arrayContaining(["../index.html", "../history.html", "../public/boot.js", "../src/api.ts"]));
   });
 
   it("catches a URL with a leading slash", () => {

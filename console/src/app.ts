@@ -48,7 +48,7 @@ import {
   type LogStepData,
   type WaitReason,
 } from "./components.js";
-import { append, el, svg, type Child } from "./dom.js";
+import { append, bootReady, el, svg, type Child } from "./dom.js";
 import { limitUsd, spendGauge, spendStrip } from "./gauge.js";
 import { stacks, type StackTab } from "./stacks.js";
 import { createStopController, feedStops, type StopView } from "./stop.js";
@@ -1537,6 +1537,7 @@ export function startApp(options: AppOptions): App {
   for (const m of [media, wideMedia]) m.addEventListener?.("change", onMedia);
 
   render(true);
+  bootReady();
   loop();
   void loadVersion(fetchFn ?? ((input, init) => fetch(input, init))).then((info) => {
     if (stopped || info === null) return;
