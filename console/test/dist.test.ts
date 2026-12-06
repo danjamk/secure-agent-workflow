@@ -13,7 +13,7 @@ const REFERENCES = /\b(?:src|href)\s*=\s*"([^"]*)"/g;
 /** A leading-slash fetch, src, href or module specifier. */
 const ROOTED = /\b(?:fetch\s*\(\s*|(?:src|href)\s*=\s*|from\s+|import\s*\(?\s*)["'`]\//g;
 /** The relative module specifiers in compiled JavaScript: `from "./a.js"`, `import "./a.js"` and `import("./a.js")`. */
-const IMPORTS = /(?:\bfrom\s+|\bimport\s*\(?\s*)"(\.[^"]*)"/g;
+const IMPORTS = /(?:\bfrom\s+|\bimport\s*\(?\s*)"(\.[^"?]*)(?:\?[^"]*)?"/g;
 
 const all = (re: RegExp, text: string) => [...text.matchAll(re)].map((m) => m[1]!);
 
@@ -30,8 +30,8 @@ describe("dist/", () => {
 
   it("has every src and href of index.html", () => {
     const references = all(REFERENCES, files["index.html"] ?? "");
-    expect(references).toEqual(expect.arrayContaining(["tokens.css", "components.css", "app.js"]));
-    for (const reference of references) expect(Object.keys(files), reference).toContain(reference);
+    expect(references).toEqual(expect.arrayContaining(["tokens.css", "components.css", "boot.js", "app.js?v="].map((r) => references.find((x) => x.startsWith(r)) ?? r)));
+    for (const reference of references) expect(Object.keys(files), reference).toContain(reference.split("?")[0]);
   });
 
   it("has every module that a module imports", () => {
@@ -58,5 +58,20 @@ describe("dist/", () => {
     for (const [name, text] of Object.entries(files)) {
       expect(text.match(ROOTED) ?? [], name).toEqual([]);
     }
+  });
+});
+
+describe("the build version stamp (#202)", () => {
+  it("puts the version on every relative import and on app.js in both pages", () => {
+    for (const [name, text] of Object.entries(files).filter(([n]) => n.endsWith(".js") && n !== "boot.js")) {
+      expect(text.match(/(?:\bfrom\s+|\bimport\s*\(?\s*)"\.\/[^"?]*"/g) ?? [], name).toEqual([]);
+    }
+    expect(files["app.js"]).toMatch(/from "\.\/api\.js\?v=[^"]+"/);
+    for (const page of ["index.html", "history.html"]) expect(files[page]).toMatch(/src="app\.js\?v=[^"]+"/);
+  });
+
+  it("loads boot.js, a classic script, before app.js", () => {
+    const html = files["index.html"]!;
+    expect(html).toMatch(/<script src="boot\.js"><\/script>\s*<script type="module" src="app\.js\?v=/);
   });
 });

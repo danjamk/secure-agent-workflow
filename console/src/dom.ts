@@ -83,3 +83,8 @@ export function logHref(url: string | null | undefined): string | null {
 
 /** Link-outs open in a new tab and send no referrer or opener. */
 export const OUT_ATTRS = { target: "_blank", rel: "noopener noreferrer" } as const;
+
+/** Tells boot.js (the startup guard, #202) that the first render is done. */
+export function bootReady(): void {
+  (globalThis as { ocBoot?: { ready?: () => void } }).ocBoot?.ready?.();
+}

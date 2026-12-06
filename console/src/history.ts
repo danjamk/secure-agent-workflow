@@ -9,7 +9,7 @@
  */
 import { ApiError, getFactory, getHistory, getRuns, getWaiting, type Fetch, type History } from "./api.js";
 import { key as keyButton } from "./components.js";
-import { el, svg, type Child } from "./dom.js";
+import { bootReady, el, svg, type Child } from "./dom.js";
 import { RANGES, SHAPE_DAYS, daysToFetch, historySearch, historyView, parseHistorySearch, type HistoryRoute, type HistoryView, type Range, type Tile } from "./history-model.js";
 import { repoLabel } from "./components.js";
 import { ALL, chipFor, scopeChips, type ScopeChip } from "./scope.js";
@@ -346,6 +346,7 @@ export function startHistory(options: HistoryOptions): HistoryApp {
   root.addEventListener("click", onClick);
   window.addEventListener("popstate", onRoute);
   render();
+  bootReady();
   void load();
 
   return {
