@@ -17,8 +17,15 @@ export const DEFAULT_RANGE: Range = 30;
 /** Every tile's shape is the last 14 days, whatever the range. */
 export const SHAPE_DAYS = 14;
 
-/** How many days to ask the feed for: the range, and never fewer than the shape needs. */
-export const daysToFetch = (range: Range): number => Math.max(range, SHAPE_DAYS);
+/** The days the tiles cover: the range, and never fewer than the shape needs. */
+export const daysShown = (range: Range): number => Math.max(range, SHAPE_DAYS);
+
+/**
+ * How many days to ask the feed for: the days shown, plus one. The feed counts back from
+ * the host's today, and the range can end at yesterday (`endDay`), so without the extra
+ * day the oldest day shown would never be fetched.
+ */
+export const daysToFetch = (range: Range): number => daysShown(range) + 1;
 
 // ---- The route in the page's query --------------------------------------------
 
@@ -192,7 +199,7 @@ function figuresFor(rows: HistoryRow[], days: string[]): DayFigures[] {
  * and the shape the last 14, both ending at `end`.
  */
 export function tiles(rows: HistoryRow[], range: Range, end: string): Tile[] {
-  const all = figuresFor(rows, dayList(end, daysToFetch(range)));
+  const all = figuresFor(rows, dayList(end, daysShown(range)));
   const inRange = all.slice(all.length - range);
   const shape = all.slice(all.length - SHAPE_DAYS);
   const points = (value: (d: DayFigures) => number | null, text: (v: number) => string, none: string): TilePoint[] =>

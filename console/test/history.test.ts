@@ -36,7 +36,7 @@ function days(count: number, make: (i: number) => Partial<HistoryRow>): HistoryR
 const tile = (rows: HistoryRow[], key: string, range: 7 | 30 | 90 = 30) => tiles(rows, range, END).find((t) => t.key === key)!;
 
 describe("the history route", () => {
-  it("asks for the days relative to the page, and never fewer than the shape needs", async () => {
+  it("asks for the days relative to the page, one more than the days shown, and never fewer than the shape needs", async () => {
     const calls: string[] = [];
     const fetch: Fetch = async (url) => {
       calls.push(url);
@@ -44,7 +44,7 @@ describe("the history route", () => {
     };
     await getHistory(daysToFetch(7), fetch);
     await getHistory(daysToFetch(90), fetch);
-    expect(calls).toEqual(["api/history?days=14", "api/history?days=90"]);
+    expect(calls).toEqual(["api/history?days=15", "api/history?days=91"]);
   });
 
   it("throws an ApiError with status 404 when the feed keeps no history", async () => {
@@ -465,7 +465,7 @@ describe("startHistory", () => {
 
   it("fetches the history and the feeds the chips come from, relative to the page", async () => {
     const { root, n, app } = await boot(historyOf(rows));
-    expect([...n.calls].sort()).toEqual(["api/factory", "api/history?days=30", "api/runs", "api/waiting"]);
+    expect([...n.calls].sort()).toEqual(["api/factory", "api/history?days=31", "api/runs", "api/waiting"]);
     expect([...root.querySelectorAll('[data-part="scope"] button')].map(text)).toEqual(["All", "Factory", "Reference build"]);
     expect(root.querySelectorAll('[data-part="tile"]')).toHaveLength(6);
     app.stop();
@@ -473,7 +473,7 @@ describe("startHistory", () => {
 
   it("reads the scope and range from the query", async () => {
     const { root, n, app } = await boot(historyOf(rows), "?scope=ref&days=7");
-    expect(n.calls).toContain("api/history?days=14");
+    expect(n.calls).toContain("api/history?days=15");
     expect(root.querySelector('[data-scope="ref"]')?.getAttribute("aria-pressed")).toBe("true");
     expect(root.querySelector('[data-range="7"]')?.getAttribute("aria-pressed")).toBe("true");
     // Only the reference build's rows: 7 days, one merge on the days it has rows (every other day).
@@ -499,7 +499,7 @@ describe("startHistory", () => {
     root.querySelector<HTMLElement>('[data-range="90"]')!.click();
     expect(where.search).toBe("?scope=factory&days=90");
     await vi.advanceTimersByTimeAsync(0);
-    expect(n.calls).toContain("api/history?days=90");
+    expect(n.calls).toContain("api/history?days=91");
 
     root.querySelector<HTMLElement>('[data-scope="all"]')!.click();
     expect(where.search).toBe("?days=90");
@@ -530,7 +530,7 @@ describe("startHistory", () => {
     where.search = "?days=90";
     window.dispatchEvent(new Event("popstate"));
     await vi.advanceTimersByTimeAsync(0);
-    expect(n.calls).toContain("api/history?days=90");
+    expect(n.calls).toContain("api/history?days=91");
     app.stop();
   });
 
