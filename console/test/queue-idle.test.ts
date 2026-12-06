@@ -80,6 +80,19 @@ describe("the queue panel", () => {
     app.stop();
   });
 
+  it("links only to GitHub, and shows plain text for any other URL", async () => {
+    const d = data("phase2-full", (x) => {
+      x.factory.queue[0].issue.url = "javascript:alert(1)";
+    });
+    const { root, app } = await boot(d);
+    part(root, "count-queued")!.click();
+    const items = [...part(root, "queue-panel")!.querySelectorAll("[data-queued]")];
+    expect(items.length).toBe(6);
+    for (const li of items) for (const a of li.querySelectorAll("a")) expect(a.getAttribute("href")).toMatch(/^https:\/\/github\.com\//);
+    expect(items.filter((li) => li.querySelector("a") === null).length).toBe(1);
+    app.stop();
+  });
+
   it("follows the scope chip", async () => {
     const { root, app } = await boot(copy("phase2-full"));
     root.querySelector<HTMLButtonElement>('button[data-scope="testbed"]')!.click();

@@ -12,7 +12,7 @@
  * repos, and without `last24h` the 24-hour panel is left out.
  */
 import { age, repoLabel, usd } from "./components.js";
-import { append, el, svg, type Child } from "./dom.js";
+import { append, el, githubHref, OUT_ATTRS, svg, type Child } from "./dom.js";
 import { ALL, chipFor, inScope, repoCounts, scopeChips, scoped, totalCounts, type RepoCounts, type ScopeChip } from "./scope.js";
 import type { Factory, Run, Runs, Waiting } from "./api.js";
 import { CAUTION_SHARE, duration, holdText, idleLine, nextGroups, nextView, queuePanels, spendView, type QueuePanel, type SpendView } from "./view.js";
@@ -269,11 +269,14 @@ export function queueSheet(s: Snapshot, chip: ScopeChip): HTMLElement {
     if (group.source !== null) body.appendChild(el("h3", { attrs: { "data-part": "queue-source" } }, `${group.source} · ${group.total}`));
     for (const { item } of group.shown) {
       const holds = item.reasons.length === 0 ? ["no reason given"] : item.reasons.map(holdText);
+      const label = `${repoLabel(item.repo)}#${item.issue.number}`;
+      const href = githubHref(item.issue.url);
+      const ref = href === null ? el("span", {}, label) : el("a", { attrs: { href, ...OUT_ATTRS } }, label);
       list.appendChild(
         el(
           "li",
           { attrs: { "data-queued": `${item.repo}#${item.issue.number}` } },
-          el("a", { attrs: { href: item.issue.url } }, `${repoLabel(item.repo)}#${item.issue.number}`),
+          ref,
           " ",
           el("span", {}, item.issue.title),
           el("div", { class: "oc-alarm__meta", attrs: { "data-part": "queue-holds" } }, holds.join(" · ")),
