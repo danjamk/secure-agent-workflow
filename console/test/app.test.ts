@@ -69,7 +69,7 @@ function lost(s: Snapshot): { feed: FeedState; now: number } {
 function desktop(name: string, state: "live" | "lost" = "live"): { s: Snapshot; page: HTMLElement } {
   const s = fixture(name);
   const { feed, now } = state === "live" ? live(s) : lost(s);
-  const page = renderDesktop(s, feed, now);
+  const page = renderDesktop(s, feed, now, undefined, "three", undefined, null, undefined, true);
   document.body.replaceChildren(page);
   return { s, page };
 }
@@ -99,7 +99,7 @@ describe("the control room with each fixture", () => {
       // Never approve or merge in the console: no buttons but Stop, the gauge's face toggle, Check now, the scope chips and the Deploy panel's keys.
       for (const b of page.querySelectorAll("button")) {
         const allowed = ["oc-stop", "oc-seg__key", "oc-copy"].some((c) => b.classList.contains(c)) || b.closest(".oc-log") !== null;
-        expect(allowed || ["data-check-source", "data-check-sources", "data-scope", "data-tab-select", "data-deploy-hold", "data-deploy-toggle"].some((a) => b.hasAttribute(a))).toBe(true);
+        expect(allowed || ["data-check-source", "data-check-sources", "data-scope", "data-tab-select", "data-deploy-hold", "data-deploy-toggle", "data-spend-toggle"].some((a) => b.hasAttribute(a))).toBe(true);
         expect(text(b)).not.toMatch(/approve|merge/i);
       }
       // Every link leaves for GitHub, is the run's log, or opens History, relative to the page.
@@ -203,7 +203,7 @@ describe("helpers", () => {
 function pager(name: string, state: "live" | "lost" = "live"): { s: Snapshot; page: HTMLElement } {
   const s = fixture(name);
   const { feed, now } = state === "live" ? live(s) : lost(s);
-  const page = renderPager(s, feed, now);
+  const page = renderPager(s, feed, now, undefined, undefined, null, "waiting", undefined, true);
   document.body.replaceChildren(page);
   return { s, page };
 }
@@ -315,6 +315,7 @@ describe("the app shell", () => {
     expect(text(root.querySelector(".oc-feed"))).toBe("FEED LOST 00:30");
     expect(root.querySelectorAll('[data-part="waiting-card"].oc-degraded')).toHaveLength(3);
     expect(root.querySelectorAll('[data-run]')).toHaveLength(7);
+    root.querySelector<HTMLElement>("button[data-spend-toggle]")!.click();
     expect(text(root.querySelector('[data-section="spend"] .oc-gauge'))).toContain("$41.20");
     expect(text(root.querySelector('[data-part="running-card"] [data-part="stage"]'))).toBe("running?");
 

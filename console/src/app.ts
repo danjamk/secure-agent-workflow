@@ -595,7 +595,25 @@ function crossNote(s: Snapshot): HTMLElement | null {
   return note === null ? null : css(el("span", { class: "oc-alarm__meta", attrs: { "data-part": "cross-note" } }, note), { color: "var(--blocked)" });
 }
 
-/** Spend today: the gauge, then cost by run today. */
+/** The expanded spend view in the pager: the strip, the subscription and the shares. */
+function pagerSpendDetail(full: Snapshot, feed: FeedState, now: number): HTMLElement {
+  const lost = feed.state === "lost";
+  return pagerSection("oc-spend-h-pager", "spend", "4px 0 12px", pagerHead("oc-spend-h-pager", "Spend today"), crossNote(full), degraded(spendStrip(spendView(full.factory, now)), lost), spendBySource(full, now), degraded(subscriptionBlock(subscriptionView(full.factory, now)), lost), ((shares) => shares && degraded(shares, lost))(useBySource(shareView(full.factory))));
+}
+
+/** One line per source on a combined feed: its spend today. Null on a single-source feed. */
+function spendBySource(s: Snapshot, now: number): HTMLElement | null {
+  const panels = s.factory.sources == null ? [] : queuePanels(s.factory);
+  if (panels.length < 2) return null;
+  const list = css(el("ul", { attrs: { "data-part": "spend-by-source", "aria-label": "Spend by source" } }), { margin: "0", padding: "0", "list-style": "none", display: "flex", "flex-direction": "column", gap: "4px" });
+  for (const panel of panels) {
+    const v = spendView(panelFactory(s.factory, panel), now);
+    append(list, css(el("li", { attrs: { "data-source": panel.source ?? "" } }, mono(`${panel.source ?? "Queue"}  ${usd(v.todayUsd)} of ${limitUsd(v.limitUsd)}`)), { display: "block" }));
+  }
+  return list;
+}
+
+/** The expanded spend view the cockpit dial opens: the full gauge, spend by source, then cost by run today. */
 function spendSection(s: Snapshot, feed: FeedState, now: number): HTMLElement {
   const lost = feed.state === "lost";
   const view = spendView(s.factory, now);
@@ -634,7 +652,7 @@ function spendSection(s: Snapshot, feed: FeedState, now: number): HTMLElement {
 
   const subscription = degraded(subscriptionBlock(subscriptionView(s.factory, now)), lost);
   const shares = useBySource(shareView(s.factory));
-  return section("oc-spend-h", "spend", sectionHead("oc-spend-h", "Spend today"), crossNote(s), gauge, subscription, shares && degraded(shares, lost), degraded(byRun, lost));
+  return section("oc-spend-h", "spend", sectionHead("oc-spend-h", "Spend today"), crossNote(s), gauge, spendBySource(s, now), subscription, shares && degraded(shares, lost), degraded(byRun, lost));
 }
 
 // ---- Sources: one panel each, with Pause and Resume (ADR-013) ----------------
@@ -889,8 +907,9 @@ export function renderDesktop(
   queues: QueueView = feedQueues,
   scope: string | null = null,
   deploy: DeployUi = feedDeployUi,
+  spendOpen = false,
 ): HTMLElement {
-  const band = s === null ? null : cockpit(s, scope, now, { wide: columns === "three" });
+  const band = s === null ? null : cockpit(s, scope, now, { wide: columns === "three", detail: spendOpen ? spendSection(s, feed, now) : null });
   const check = s === null || band === null ? null : queues.check.scope(checkPanels(band.chip, s));
   const root = page(header(s, feed, "desktop", queues, check), bannerRow(s, feed, "desktop"));
   root.setAttribute("data-layout", "desktop");
@@ -926,11 +945,7 @@ function floor(
   const seen = [...full.waiting.items, ...full.runs.runs, ...full.factory.queue];
   const scopedDeploy = full.factory.deploy === undefined ? undefined : deployInScope(full.factory.deploy, band.chip, seen);
   const panel = deployPanel(scopedDeploy, { now, ui: deploy, lost: feed.state === "lost" });
-  const spend =
-    layout === "pager"
-      ? pagerSection("oc-spend-h-pager", "spend", "4px 0 12px", pagerHead("oc-spend-h-pager", "Spend today"), crossNote(full), degraded(spendStrip(spendView(full.factory, now)), feed.state === "lost"), degraded(subscriptionBlock(subscriptionView(full.factory, now)), feed.state === "lost"), ((shares) => shares && degraded(shares, feed.state === "lost"))(useBySource(shareView(full.factory))))
-      : spendSection(full, feed, now);
-  return css(el("div", { attrs: { "data-part": "floor" } }, body, panel && degraded(panel, feed.state === "lost"), sourcesSection(full, feed, now, layout, queues), spend), {
+  return css(el("div", { attrs: { "data-part": "floor" } }, body, panel && degraded(panel, feed.state === "lost"), sourcesSection(full, feed, now, layout, queues)), {
     flex: "1",
     padding: pad,
     display: "flex",
@@ -1160,8 +1175,9 @@ export function renderPager(
   scope: string | null = null,
   tab: StackTab = "waiting",
   deploy: DeployUi = feedDeployUi,
+  spendOpen = false,
 ): HTMLElement {
-  const band = s === null ? null : cockpit(s, scope, now, { wide: false });
+  const band = s === null ? null : cockpit(s, scope, now, { wide: false, detail: spendOpen ? pagerSpendDetail(s, feed, now) : null });
   const check = s === null || band === null ? null : queues.check.scope(checkPanels(band.chip, s));
   const root = page(header(s, feed, "pager", queues, check), pagerNotice(s, feed));
   root.setAttribute("data-layout", "pager");
@@ -1319,6 +1335,8 @@ export function startApp(options: AppOptions): App {
   let tab: StackTab = "waiting";
   /** The operator opened the Deploy panel that has collapsed because every row is current. */
   let deployOpen = false;
+  /** The operator opened the full spend gauge from the cockpit dial. */
+  let spendOpen = false;
 
   const layout = (): Layout => (media.matches ? "pager" : "desktop");
   const columns = (): Columns => (wideMedia.matches ? "three" : "two");
@@ -1416,7 +1434,7 @@ export function startApp(options: AppOptions): App {
   function render(force = false): void {
     const t = now();
     const f = feed();
-    const key = JSON.stringify([layout(), columns(), f.state, Math.floor(t / MINUTE), dataVersion, version, inFlight, scope, tab, deployOpen]);
+    const key = JSON.stringify([layout(), columns(), f.state, Math.floor(t / MINUTE), dataVersion, version, inFlight, scope, tab, deployOpen, spendOpen]);
     if (!force && key === renderedKey) {
       if (f.state === "lost") {
         const chip = root.querySelector(".oc-header .oc-feed");
@@ -1433,7 +1451,7 @@ export function startApp(options: AppOptions): App {
     if (stops.holding() || queues.holding() || deploys.holding()) return;
     const mark = focusMark(root);
 
-    const view = layout() === "pager" ? renderPager(snapshot, f, t, stops.view, views, scope, tab, deployUi()) : renderDesktop(snapshot, f, t, stops.view, columns(), views, scope, deployUi());
+    const view = layout() === "pager" ? renderPager(snapshot, f, t, stops.view, views, scope, tab, deployUi(), spendOpen) : renderDesktop(snapshot, f, t, stops.view, columns(), views, scope, deployUi(), spendOpen);
     // The pager has no issue hover cards (desktop only), but its API-equivalent captions open theirs the same way.
     wireHoverCards(view);
     root.replaceChildren(view, ...(version === null ? [] : [versionFooter(version)]));
@@ -1528,6 +1546,27 @@ export function startApp(options: AppOptions): App {
   };
   root.addEventListener("click", onDeployToggle);
 
+  /** The cockpit dial: open or close the full spend gauge. Escape closes it and returns to the dial. */
+  const setSpend = (open: boolean) => {
+    spendOpen = open;
+    render(true);
+    // The dial on a wide page, the strip on a phone: the one that can take focus.
+    for (const b of [...root.querySelectorAll<HTMLElement>("button[data-spend-toggle]")].reverse()) {
+      b.focus();
+      if (document.activeElement === b) break;
+    }
+  };
+  const onSpendToggle = (event: Event) => {
+    const target = event.target;
+    const button = target instanceof Element ? target.closest<HTMLElement>("button[data-spend-toggle]") : null;
+    if (button) setSpend(button.getAttribute("data-spend-toggle") === "show");
+  };
+  const onSpendKey = (event: KeyboardEvent) => {
+    if (event.key === "Escape" && spendOpen) setSpend(false);
+  };
+  root.addEventListener("click", onSpendToggle);
+  root.addEventListener("keydown", onSpendKey);
+
   const ticker = setInterval(() => {
     if (!stopped) render();
   }, TICK_MS);
@@ -1555,6 +1594,8 @@ export function startApp(options: AppOptions): App {
       checks.destroy();
       deploys.destroy();
       root.removeEventListener("click", onDeployToggle);
+      root.removeEventListener("click", onSpendToggle);
+      root.removeEventListener("keydown", onSpendKey);
       root.removeEventListener("click", onRefresh);
       for (const m of [media, wideMedia]) m.removeEventListener?.("change", onMedia);
       root.removeEventListener("click", onScope);
