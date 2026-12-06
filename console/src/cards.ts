@@ -33,12 +33,51 @@ export function ago(at: string | number, now: number): string {
   return `${Math.floor(minutes / (24 * 60))} d ago`;
 }
 
+/** Sets inline styles through the CSSOM, which the CSP allows. */
+export function setStyles<T extends HTMLElement>(node: T, props: Record<string, string>): T {
+  for (const [name, value] of Object.entries(props)) node.style.setProperty(name, value);
+  return node;
+}
+
+/**
+ * A card's reference: the repo (which may shorten with an ellipsis) and the number
+ * (`what`, such as "PR 276 · 228"), which never shrinks and never truncates.
+ * `href` null leaves it as text.
+ */
+export function cardReference(prefix: string, repo: string, what: string, href: string | null, attrs: Record<string, string> = {}): HTMLElement {
+  const name = setStyles(el("span", { attrs: { "data-part": "repo" } }, `${prefix}${repoLabel(repo)}`), {
+    "flex-shrink": "1",
+    "min-width": "0",
+    overflow: "hidden",
+    "text-overflow": "ellipsis",
+    "white-space": "nowrap",
+  });
+  const number = setStyles(el("span", { attrs: { "data-part": "number" } }, what), { "flex-shrink": "0", "white-space": "nowrap" });
+  const common = { "data-part": "reference", ...attrs };
+  const node =
+    href === null
+      ? el("span", { class: "oc-card__ref", attrs: common }, name, " ", number)
+      : el("a", { class: "oc-issue", attrs: { href, ...common } }, name, " ", number);
+  // The reference takes the room it needs, so the number is never what is cut.
+  return setStyles(node, { display: "flex", gap: "0.4ch", "flex-shrink": "0", "min-width": "0", "max-width": "100%" });
+}
+
+/** A card's title row: it wraps to two lines before it cuts (the stylesheet's is one clipped line). */
+export function titleRow(...children: Array<Node | string>): HTMLElement {
+  return setStyles(el("div", { class: "oc-card__l2" }, ...children), {
+    display: "-webkit-box",
+    "-webkit-box-orient": "vertical",
+    "-webkit-line-clamp": "2",
+    "white-space": "normal",
+    "overflow-wrap": "anywhere",
+  });
+}
+
 /** "kit #88", with the source first on a combined feed (the same repo may be worked from two hosts). */
 function reference(run: Run): HTMLElement {
-  const text = `${run.source === undefined ? "" : `${run.source} · `}${repoLabel(run.repo)} #${run.issue.number}`;
+  const prefix = run.source === undefined ? "" : `${run.source} · `;
   const href = githubHref(run.prUrl ?? run.issue.url) ?? githubHref(run.issue.url);
-  if (href === null) return el("span", { class: "oc-card__ref", attrs: { "data-part": "reference" } }, text);
-  return el("a", { class: "oc-issue", attrs: { href, ...OUT_ATTRS, "data-part": "reference" } }, text);
+  return cardReference(prefix, run.repo, `#${run.issue.number}`, href, href === null ? {} : OUT_ATTRS);
 }
 
 // ---- Running -------------------------------------------------------------------
@@ -82,7 +121,7 @@ export function runningCard(run: Run, options: RunningCardOptions): HTMLElement 
   card.appendChild(
     el("div", { class: "oc-card__l1" }, el("span", { class: "oc-dot", attrs: { "aria-hidden": "true" } }), reference(run), el("span", { class: "oc-card__age", attrs: { "data-part": "stage" } }, stageOf(run))),
   );
-  card.appendChild(el("div", { class: "oc-card__l2" }, run.issue.title));
+  card.appendChild(titleRow(run.issue.title));
   card.appendChild(budget(run));
   const side = el("div", { class: "oc-card__side" }, el("span", { class: "oc-card__time", attrs: { "data-part": "elapsed" } }, elapsed(run, options.now)));
   if (options.stops !== undefined && options.stopAvailable !== false) side.appendChild(options.stops.control(run));
@@ -127,7 +166,7 @@ export function recentCard(run: Run, options: { now: number }): HTMLElement {
   const card = el("article", { class: "oc-card oc-card--recent", attrs: { "data-part": "recent-card", "data-run": run.id } });
   const endedAt = run.endedAt ?? run.stoppedAt ?? run.startedAt;
   card.appendChild(el("div", { class: "oc-card__l1" }, badge(badgeOf(run)), reference(run), el("span", { class: "oc-card__age" }, ago(endedAt, options.now))));
-  card.appendChild(el("div", { class: "oc-card__l2" }, run.issue.title));
+  card.appendChild(titleRow(run.issue.title));
   card.appendChild(el("div", { class: "oc-card__l3", attrs: { "data-part": "figures" } }, dot([elapsed(run, Date.parse(endedAt)), run.costUsd === null ? null : usd(run.costUsd)])));
   return card;
 }
