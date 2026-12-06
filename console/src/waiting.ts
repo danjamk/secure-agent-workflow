@@ -190,9 +190,9 @@ function primaryLink(item: WaitingItem, action: ActionKind): { label: string; hr
     case "unstick":
       return firstLink([pr, issue]);
     case "answer": {
-      // On the PR when there is one, else the handoff note on the issue.
+      // The question is on the issue's handoff note, not the PR: reply there, else on the issue.
       const reply = (url: string | null | undefined): [string, string | null | undefined] => ["Reply", url];
-      return firstLink([reply(item.pr?.url), reply(item.replyUrl), reply(item.issue.url)]);
+      return firstLink([reply(item.replyUrl), reply(item.issue.url)]);
     }
     case "hands_on":
     case "deploy":
@@ -217,6 +217,35 @@ function reference(item: WaitingItem, action: ActionKind, options: WaitingCardOp
 
 const dot = (parts: Array<string | null | false | undefined>) => parts.filter(Boolean).join(" · ");
 
+/** Lines of the question shown before "more". */
+export const QUESTION_LINES = 2;
+
+/** The question's lines as plain text: Markdown stripped, blank lines dropped. */
+function questionLines(question: string | null): string[] {
+  return (question ?? "")
+    .split(/\r?\n/)
+    .map((l) => plainReason(l))
+    .filter((l): l is string => l !== null);
+}
+
+/** The question: its first two lines, the rest behind "more". The issue title when there is none. */
+function questionNodes(item: WaitingItem): Child[] {
+  const lines = questionLines(item.question);
+  if (lines.length === 0) return [item.issue.title];
+  const head = lines.slice(0, QUESTION_LINES).join(" ");
+  const rest = lines.slice(QUESTION_LINES);
+  if (rest.length === 0) return [`“${head}”`];
+  const more = el("span", { attrs: { "data-part": "question-more", hidden: "" } }, ` ${rest.join(" ")}`);
+  const toggle = el("button", { class: "oc-key", attrs: { type: "button", "data-part": "more", "aria-expanded": "false" } }, "more");
+  toggle.addEventListener("click", () => {
+    const open = more.hidden;
+    more.hidden = !open;
+    toggle.textContent = open ? "less" : "more";
+    toggle.setAttribute("aria-expanded", String(open));
+  });
+  return [`“${head}`, more, "” ", toggle];
+}
+
 /** Line 2: one line of context for the action. The stylesheet truncates it. */
 function context(item: WaitingItem, action: ActionKind, command: WaitingCommand | null): Child[] {
   const title = item.pr?.title ?? item.issue.title;
@@ -226,10 +255,8 @@ function context(item: WaitingItem, action: ActionKind, command: WaitingCommand 
       const tier = parseTierLine(pr?.tierLine ?? null).tier;
       return [dot([title, tier === null ? null : `tier ${tier}`, pr && pr.checksTotal > 0 ? `${pr.checksPassed}/${pr.checksTotal} checks` : null])];
     }
-    case "answer": {
-      const question = plainReason(item.question);
-      return [question === null ? item.issue.title : `“${question}”`];
-    }
+    case "answer":
+      return questionNodes(item);
     case "hands_on":
     case "deploy":
       return command === null ? [item.issue.title] : [commandSummary(command)];
@@ -269,5 +296,10 @@ export function waitingCard(item: WaitingItem, options: WaitingCardOptions): HTM
     side.appendChild(el("a", { class: "oc-key oc-key--out oc-card__go", attrs: { href: link.href, ...OUT_ATTRS, "data-part": "primary" } }, link.label));
   }
   card.appendChild(side);
+  // An answer's PR stays one click away, but isn't the control: the question isn't there.
+  const pr = action === "answer" ? githubHref(item.pr?.url) : null;
+  if (pr !== null) {
+    card.appendChild(el("div", { class: "oc-card__l3" }, el("a", { class: "oc-issue", attrs: { href: pr, ...OUT_ATTRS, "data-part": "secondary" } }, "Open PR")));
+  }
   return card;
 }
