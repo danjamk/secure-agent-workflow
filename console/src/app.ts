@@ -18,6 +18,9 @@ import { runsChart } from "./chart.js";
 import { loadVersion, versionFooter, type VersionInfo } from "./version.js";
 import { getFactory, getRuns, getWaiting, type Factory, type Fetch, type Run, type Runs, type Waiting } from "./api.js";
 import { createCheckController } from "./check.js";
+import { createDeployController } from "./deploy.js";
+import { deployInScope, deployPanel, feedDeployUi, type DeployUi } from "./deploy-panel.js";
+import { chipFor, scopeChips } from "./scope.js";
 import { HISTORY_PAGE, checkPanels, cockpit, loadScope, saveScope, type StorageLike } from "./cockpit.js";
 import { startHistory } from "./history.js";
 import { createQueueController, feedQueues, type QueueView } from "./controls.js";
@@ -885,6 +888,7 @@ export function renderDesktop(
   columns: Columns = "three",
   queues: QueueView = feedQueues,
   scope: string | null = null,
+  deploy: DeployUi = feedDeployUi,
 ): HTMLElement {
   const band = s === null ? null : cockpit(s, scope, now, { wide: columns === "three" });
   const check = s === null || band === null ? null : queues.check.scope(checkPanels(band.chip, s));
@@ -896,7 +900,7 @@ export function renderDesktop(
     return root;
   }
   append(root, cockpitBlock(band, feed, "desktop"));
-  append(root, floor(s, band, feed, now, stops, queues, "desktop", false, "waiting"));
+  append(root, floor(s, band, feed, now, stops, queues, "desktop", false, "waiting", deploy));
   return root;
 }
 
@@ -915,14 +919,18 @@ function floor(
   layout: Layout,
   tabs: boolean,
   tab: StackTab,
+  deploy: DeployUi,
 ): HTMLElement {
   const pad = layout === "pager" ? "12px 16px 24px" : `20px ${SHELL.pad}px`;
   const body = stacks({ view: band.view, now, stops, scope: { key: band.chip.key, all: band.chip.repos === null }, tabs, tab, lost: feed.state === "lost", asOf: feed.state === "lost" ? feed.lastFreshAt : null, detail: (run) => pagerStopLog(run, feed.state === "lost", stops) });
+  const seen = [...full.waiting.items, ...full.runs.runs, ...full.factory.queue];
+  const scopedDeploy = full.factory.deploy === undefined ? undefined : deployInScope(full.factory.deploy, band.chip, seen);
+  const panel = deployPanel(scopedDeploy, { now, ui: deploy, lost: feed.state === "lost" });
   const spend =
     layout === "pager"
       ? pagerSection("oc-spend-h-pager", "spend", "4px 0 12px", pagerHead("oc-spend-h-pager", "Spend today"), crossNote(full), degraded(spendStrip(spendView(full.factory, now)), feed.state === "lost"), degraded(subscriptionBlock(subscriptionView(full.factory, now)), feed.state === "lost"), ((shares) => shares && degraded(shares, feed.state === "lost"))(useBySource(shareView(full.factory))))
       : spendSection(full, feed, now);
-  return css(el("div", { attrs: { "data-part": "floor" } }, body, sourcesSection(full, feed, now, layout, queues), spend), {
+  return css(el("div", { attrs: { "data-part": "floor" } }, body, panel && degraded(panel, feed.state === "lost"), sourcesSection(full, feed, now, layout, queues), spend), {
     flex: "1",
     padding: pad,
     display: "flex",
@@ -1151,6 +1159,7 @@ export function renderPager(
   queues: QueueView = feedQueues,
   scope: string | null = null,
   tab: StackTab = "waiting",
+  deploy: DeployUi = feedDeployUi,
 ): HTMLElement {
   const band = s === null ? null : cockpit(s, scope, now, { wide: false });
   const check = s === null || band === null ? null : queues.check.scope(checkPanels(band.chip, s));
@@ -1162,7 +1171,7 @@ export function renderPager(
     return root;
   }
   append(root, cockpitBlock(band, feed, "pager"));
-  append(root, floor(s, band, feed, now, stops, queues, "pager", true, tab));
+  append(root, floor(s, band, feed, now, stops, queues, "pager", true, tab, deploy));
   return root;
 }
 
@@ -1308,6 +1317,8 @@ export function startApp(options: AppOptions): App {
   let scope: string | null = loadScope(options.storage);
   /** The phone tab. Not remembered: every visit starts on Waiting. */
   let tab: StackTab = "waiting";
+  /** The operator opened the Deploy panel that has collapsed because every row is current. */
+  let deployOpen = false;
 
   const layout = (): Layout => (media.matches ? "pager" : "desktop");
   const columns = (): Columns => (wideMedia.matches ? "three" : "two");
@@ -1337,6 +1348,22 @@ export function startApp(options: AppOptions): App {
     changed: () => render(true),
   });
 
+  const deploys = createDeployController({
+    root,
+    fetch: fetchFn,
+    components: () => snapshot?.factory.deploy?.components ?? [],
+    scoped() {
+      if (snapshot === null || snapshot.factory.deploy === undefined) return [];
+      const { waiting, runs, factory } = snapshot;
+      const chip = chipFor(scopeChips(waiting, runs, factory), scope);
+      return deployInScope(snapshot.factory.deploy, chip, [...waiting.items, ...runs.runs, ...factory.queue]).components;
+    },
+    available: () => snapshot?.factory.deploy?.available === true,
+    lost: () => feed().state === "lost",
+    adopt: adoptFactory,
+    changed: () => render(true),
+  });
+
   /** A poll read a newer factory than the page has: take it. */
   function adoptFactory(factory: Factory): void {
     if (snapshot === null) return;
@@ -1345,6 +1372,7 @@ export function startApp(options: AppOptions): App {
     lastBody = JSON.stringify([snapshot.waiting, snapshot.runs, factory]);
     dataVersion++;
     checks.reconcile();
+    deploys.reconcile();
     render();
   }
 
@@ -1378,6 +1406,8 @@ export function startApp(options: AppOptions): App {
       generatedAt: snapshot ? [snapshot.waiting.generatedAt, snapshot.runs.generatedAt, snapshot.factory.generatedAt] : [],
     });
 
+  const deployUi = (): DeployUi => ({ view: deploys.view, open: deployOpen });
+
   /**
    * Renders when the data, the layout, the feed state or the minute changes.
    * In between, only the "FEED LOST 00:14" clock moves, so the page keeps the
@@ -1386,7 +1416,7 @@ export function startApp(options: AppOptions): App {
   function render(force = false): void {
     const t = now();
     const f = feed();
-    const key = JSON.stringify([layout(), columns(), f.state, Math.floor(t / MINUTE), dataVersion, version, inFlight, scope, tab]);
+    const key = JSON.stringify([layout(), columns(), f.state, Math.floor(t / MINUTE), dataVersion, version, inFlight, scope, tab, deployOpen]);
     if (!force && key === renderedKey) {
       if (f.state === "lost") {
         const chip = root.querySelector(".oc-header .oc-feed");
@@ -1400,10 +1430,10 @@ export function startApp(options: AppOptions): App {
       return;
     }
     // A hold under way keeps its buttons: the page draws again when it ends.
-    if (stops.holding() || queues.holding()) return;
+    if (stops.holding() || queues.holding() || deploys.holding()) return;
     const mark = focusMark(root);
 
-    const view = layout() === "pager" ? renderPager(snapshot, f, t, stops.view, views, scope, tab) : renderDesktop(snapshot, f, t, stops.view, columns(), views, scope);
+    const view = layout() === "pager" ? renderPager(snapshot, f, t, stops.view, views, scope, tab, deployUi()) : renderDesktop(snapshot, f, t, stops.view, columns(), views, scope, deployUi());
     // The pager has no issue hover cards (desktop only), but its API-equivalent captions open theirs the same way.
     wireHoverCards(view);
     root.replaceChildren(view, ...(version === null ? [] : [versionFooter(version)]));
@@ -1433,6 +1463,7 @@ export function startApp(options: AppOptions): App {
       stops.reconcile();
       queues.reconcile();
       checks.reconcile();
+      deploys.reconcile();
     } catch {
       // Keep the last good snapshot. The feed state turns lost after 30 s.
     }
@@ -1486,6 +1517,17 @@ export function startApp(options: AppOptions): App {
   };
   root.addEventListener("click", onTab);
 
+  /** The Deploy panel's Show and Hide, for a panel that has collapsed. */
+  const onDeployToggle = (event: Event) => {
+    const target = event.target;
+    const button = target instanceof Element ? target.closest<HTMLElement>("button[data-deploy-toggle]") : null;
+    if (!button) return;
+    deployOpen = button.getAttribute("data-deploy-toggle") === "show";
+    render(true);
+    root.querySelector<HTMLElement>("button[data-deploy-toggle]")?.focus();
+  };
+  root.addEventListener("click", onDeployToggle);
+
   const ticker = setInterval(() => {
     if (!stopped) render();
   }, TICK_MS);
@@ -1510,6 +1552,8 @@ export function startApp(options: AppOptions): App {
       stops.destroy();
       queues.destroy();
       checks.destroy();
+      deploys.destroy();
+      root.removeEventListener("click", onDeployToggle);
       root.removeEventListener("click", onRefresh);
       for (const m of [media, wideMedia]) m.removeEventListener?.("change", onMedia);
       root.removeEventListener("click", onScope);

@@ -132,7 +132,8 @@ export function recentCard(run: Run, options: { now: number }): HTMLElement {
   return card;
 }
 
-const sha = (v: string | null) => (v === null ? null : v.slice(0, 7));
+/** The first seven characters of a commit SHA; null stays null. */
+export const sha = (v: string | null) => (v === null ? null : v.slice(0, 7));
 
 /** A deploy record: a component that has finished a deploy (`current`) or been rolled back, with the time it happened. */
 export const isDeployRecord = (c: DeployComponent): c is DeployComponent & { at: string } => c.at !== null && (c.state === "current" || c.state === "rolled_back");
