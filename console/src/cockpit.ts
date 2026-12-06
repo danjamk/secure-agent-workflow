@@ -293,16 +293,17 @@ export function spendDial(v: SpendView): SVGElement {
 const forecastText = (v: SpendView): string | null => (v.forecastUsd === null ? null : `◦ ${usdShort(Math.round(v.forecastUsd))}`);
 
 /** The phone's strip: spend of the limit, a bullet bar with the red band and a forecast tick. */
-function spendStripCompact(v: SpendView): HTMLElement {
+function spendStripCompact(v: SpendView, open = false): HTMLElement {
   const pct = (n: number) => `${Math.round(Math.min(1, Math.max(0, n)) * 1000) / 10}%`;
   const bar = el("div", { class: "oc-spend__bar", attrs: { role: "img", "aria-label": `Spend ${usd(v.todayUsd)} of ${usdShort(v.limitUsd)}` } }, el("span"), v.forecastUsd === null ? null : el("i"));
   bar.style.setProperty("--near", pct(CAUTION_SHARE));
   bar.style.setProperty("--v", pct(v.limitUsd > 0 ? v.todayUsd / v.limitUsd : 0));
   if (v.forecastUsd !== null) bar.style.setProperty("--f", pct(v.limitUsd > 0 ? v.forecastUsd / v.limitUsd : 0));
   const forecast = forecastText(v);
-  return el(
-    "div",
-    { class: "oc-spend__strip" },
+  // On a phone the dial is hidden and this strip is the toggle, so the detail stays reachable.
+  const strip = el(
+    "button",
+    { class: "oc-spend__strip", attrs: { type: "button", "data-spend-toggle": open ? "hide" : "show", "aria-expanded": open ? "true" : "false", "aria-controls": SPEND_DETAIL_ID } },
     el(
       "div",
       { class: "oc-spend__row" },
@@ -311,6 +312,8 @@ function spendStripCompact(v: SpendView): HTMLElement {
     ),
     bar,
   );
+  for (const [k, val] of Object.entries({ background: "none", border: "0", padding: "0", margin: "0", color: "inherit", cursor: "pointer", font: "inherit", textAlign: "left" })) strip.style.setProperty(k === "textAlign" ? "text-align" : k, val);
+  return strip;
 }
 
 /** The spend panel: the dial, its footer and the phone strip. Spend is the factory's, whatever the scope. */
@@ -337,7 +340,7 @@ export function spendPanel(v: SpendView, options: { wide?: boolean; open?: boole
     el("span", { class: "oc-sect__end" }, "API-equivalent"),
   );
   head.style.setProperty("align-self", "stretch");
-  const panel = el("div", { class: "oc-panel oc-spend", attrs: { "data-part": "spend" } }, head, dial, spendStripCompact(v), foot);
+  const panel = el("div", { class: "oc-panel oc-spend", attrs: { "data-part": "spend" } }, head, dial, spendStripCompact(v, open), foot);
   // Without the 24-hour panel the dial takes its column too.
   if (options.wide === true) panel.style.setProperty("grid-column", "span 2");
   return panel;

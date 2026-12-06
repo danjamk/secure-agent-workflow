@@ -79,13 +79,23 @@ describe("one spend gauge: the cockpit dial, with the full gauge on tap", () => 
     expect(toggle().getAttribute("aria-expanded")).toBe("true");
     expect(root.querySelectorAll(".oc-gauge")).toHaveLength(1);
     expect(root.querySelector(`#${toggle().getAttribute("aria-controls")}`)).not.toBeNull();
-    expect(document.activeElement).toBe(toggle());
+    expect(root.querySelectorAll("button[data-spend-toggle]").length).toBeGreaterThan(0);
+    expect((document.activeElement as Element).hasAttribute("data-spend-toggle")).toBe(true);
     await vi.advanceTimersByTimeAsync(REFRESH_MS);
     expect(root.querySelector(".oc-gauge")).not.toBeNull();
     root.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(toggle().getAttribute("aria-expanded")).toBe("false");
     expect(root.querySelector(".oc-gauge")).toBeNull();
-    expect(document.activeElement).toBe(toggle());
+    expect((document.activeElement as Element).hasAttribute("data-spend-toggle")).toBe(true);
+  });
+
+  it("keeps a toggle on the phone strip, where the dial is hidden", async () => {
+    const { root } = await boot("working");
+    const strip = root.querySelector<HTMLButtonElement>("button.oc-spend__strip[data-spend-toggle]")!;
+    expect(strip).not.toBeNull();
+    strip.click();
+    expect(root.querySelector(".oc-gauge")).not.toBeNull();
+    expect(root.querySelector("button.oc-spend__strip")!.getAttribute("aria-expanded")).toBe("true");
   });
 
   it("lists each source's spend in the expanded view of a combined feed", async () => {

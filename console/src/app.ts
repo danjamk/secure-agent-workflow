@@ -1550,7 +1550,11 @@ export function startApp(options: AppOptions): App {
   const setSpend = (open: boolean) => {
     spendOpen = open;
     render(true);
-    root.querySelector<HTMLElement>("button[data-spend-toggle]")?.focus();
+    // The dial on a wide page, the strip on a phone: the one that can take focus.
+    for (const b of [...root.querySelectorAll<HTMLElement>("button[data-spend-toggle]")].reverse()) {
+      b.focus();
+      if (document.activeElement === b) break;
+    }
   };
   const onSpendToggle = (event: Event) => {
     const target = event.target;
