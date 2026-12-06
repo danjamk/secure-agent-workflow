@@ -12,7 +12,7 @@
  */
 import type { Deploy, DeployComponent, DeployState } from "./api.js";
 import { ago, sha } from "./cards.js";
-import type { ScopeChip } from "./scope.js";
+import { inScope, type ScopeChip } from "./scope.js";
 import { append, el, svg, type Child } from "./dom.js";
 import { clock } from "./view.js";
 
@@ -271,11 +271,10 @@ function row(c: DeployComponent, o: { now: number; available: boolean; lost: boo
  */
 export function deployInScope(deploy: Deploy, chip: ScopeChip, seen: Array<{ source?: string | undefined; repo: string }>): Deploy {
   if (chip.repos === null) return deploy;
-  const repos = new Set(chip.repos);
   const known = new Map<string, boolean>();
   for (const item of seen) {
     if (item.source === undefined) continue;
-    known.set(item.source, (known.get(item.source) ?? false) || repos.has(item.repo));
+    known.set(item.source, (known.get(item.source) ?? false) || inScope(chip, item.repo));
   }
   return { ...deploy, components: deploy.components.filter((c) => c.source === null || known.get(c.source) !== false) };
 }

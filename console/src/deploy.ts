@@ -38,7 +38,8 @@ type Local =
   /** The POST failed, or the feed never showed it. `seen` is the row then, so a change from elsewhere clears the error. */
   | { kind: "failed"; message: string; seen: string };
 
-type Batch = { queue: string[]; active: string | null };
+/** `polls` counts the feed reads since the active row was asked for, so a stuck row can't hold Update all forever. */
+type Batch = { queue: string[]; active: string | null; polls: number };
 
 /** The row as text, to see it change. */
 const signature = (c: DeployComponent | undefined): string => (c === undefined ? "" : JSON.stringify([c.state, c.running, c.ready, c.at, c.step]));
@@ -216,7 +217,7 @@ export function createDeployController(options: DeployOptions): DeployController
     }
     stopped = null;
     if (key === ALL_KEY) {
-      batch = { queue: readyKeys(), active: null };
+      batch = { queue: readyKeys(), active: null, polls: 0 };
       announce("Updating all ready components");
       advance();
       return;
@@ -246,6 +247,7 @@ export function createDeployController(options: DeployOptions): DeployController
       return;
     }
     batch.active = next;
+    batch.polls = 0;
     start(next);
   }
 
@@ -295,6 +297,7 @@ export function createDeployController(options: DeployOptions): DeployController
     }
     if (destroyed) return;
     for (const local of locals.values()) if (local.kind === "pending") local.polls++;
+    if (batch !== null) batch.polls++;
     // adopt() reconciles when it has a factory; without one, only the poll count moves.
     if (factory !== null) options.adopt(factory);
     else reconcile();
@@ -327,7 +330,11 @@ export function createDeployController(options: DeployOptions): DeployController
       // The row Update all asked for has left the pending state: go on when it has settled.
       const comp = find(batch.active);
       if (comp?.state === "deploying") {
-        // Still deploying: wait.
+        // Still deploying: wait, but not for ever. The row stays as the feed has it.
+        if (batch.polls >= MAX_POLLS) {
+          endBatch(`Update all stopped: ${comp.label} is still deploying. The rows after it were not started.`);
+          changed = false;
+        }
       } else if (comp?.state === "rolled_back" || comp?.state === "failed") {
         endBatch(`Update all stopped: ${comp.label} ${comp.state === "failed" ? "failed" : "rolled back"}. The rows after it were not started.`);
         changed = false;

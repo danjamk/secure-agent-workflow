@@ -446,6 +446,19 @@ describe("Update all", () => {
     app.stop();
   });
 
+  it("stops when the active row stays deploying too long, and frees the keys", async () => {
+    const n = net("phase2-full", two);
+    const { root, app } = await boot(n);
+    await holdFor(hold(root, "*")!, HOLD_MS);
+    n.set("kit-dispatcher", { state: "deploying", step: "restarting" });
+    await advance(POLL_MS * (MAX_POLLS + 2));
+    expect(n.posts()).toHaveLength(1);
+    expect(text(root.querySelector('[data-part="deploy-stopped"]'))).toContain("Kit dispatcher is still deploying");
+    expect(hold(root, "*")?.dataset.state).toBe("idle");
+    expect(hold(root, "factory-dispatcher")?.dataset.state).toBe("idle");
+    app.stop();
+  });
+
   it("stops at a rejected request, shows its error and changes nothing", async () => {
     const n = net("phase2-full", two);
     n.state.postStatus = 403;
@@ -499,6 +512,15 @@ describe("scope", () => {
   it("keeps a chip's sources, components with no source, and sources the page has no items for", () => {
     const keys = deployInScope(deploy, { key: "p", label: "P", repos: ["one"] }, seen).components.map((c: any) => c.key);
     expect(keys).toEqual(["a", "c", "d"]);
+  });
+
+  it("matches repos with or without the owner, as the rest of the scope does", () => {
+    const owned = [
+      { source: "s1", repo: "owner/one" },
+      { source: "s2", repo: "owner/two" },
+    ];
+    expect(deployInScope(deploy, { key: "p", label: "P", repos: ["one"] }, owned).components.map((c: any) => c.key)).toEqual(["a", "c", "d"]);
+    expect(deployInScope(deploy, { key: "p", label: "P", repos: ["owner/two"] }, seen).components.map((c: any) => c.key)).toEqual(["b", "c", "d"]);
   });
 });
 
