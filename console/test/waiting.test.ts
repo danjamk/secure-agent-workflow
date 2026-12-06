@@ -121,16 +121,17 @@ describe("card lines and primary button", () => {
     expect(primary(node)!.getAttribute("href")).toBe(withPr.replyUrl);
   });
 
-  it("truncates a long question to two lines with more", () => {
+  it("truncates a long question to two rows with more, outside the clipped lines", () => {
     const node = card({ ...byAction("answer"), question: "One?\nTwo.\nThree.\nFour." });
-    const l2 = node.querySelector(".oc-card__l2")!;
-    const rest = l2.querySelector<HTMLElement>("[data-part=question-more]")!;
-    expect(rest.hidden).toBe(true);
-    expect(text(rest)).toContain("Three. Four.");
-    const more = l2.querySelector<HTMLButtonElement>("[data-part=more]")!;
+    const rows = [...node.querySelectorAll<HTMLElement>(".oc-card__l2")];
+    expect(rows.map((r) => r.hidden)).toEqual([false, false, true, true]);
+    expect(text(rows[0]!)).toBe("“One?");
+    expect(text(rows[3]!)).toBe("Four.”");
+    const more = node.querySelector<HTMLElement>("[data-part=more]")!;
+    expect(more.closest(".oc-card__l2")).toBeNull();
     expect(text(more)).toBe("more");
     more.click();
-    expect(rest.hidden).toBe(false);
+    expect(rows.map((r) => r.hidden)).toEqual([false, false, false, false]);
     expect(text(more)).toBe("less");
     expect(text(card({ ...byAction("answer"), question: "One?\nTwo." }).querySelector("[data-part=more]"))).toBeNull();
   });

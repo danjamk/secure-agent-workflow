@@ -228,22 +228,31 @@ function questionLines(question: string | null): string[] {
     .filter((l): l is string => l !== null);
 }
 
-/** The question: its first two lines, the rest behind "more". The issue title when there is none. */
-function questionNodes(item: WaitingItem): Child[] {
+/**
+ * The question as rows, one per line of the note: `.oc-card__l2` is a single clipped
+ * line, so each line gets its own row and the rest sit in hidden rows. The toggle
+ * goes in the line-3 row, outside any clipped line. The issue title when there is none.
+ */
+function questionRows(item: WaitingItem): { rows: HTMLElement[]; toggle: HTMLElement | null } {
   const lines = questionLines(item.question);
-  if (lines.length === 0) return [item.issue.title];
-  const head = lines.slice(0, QUESTION_LINES).join(" ");
-  const rest = lines.slice(QUESTION_LINES);
-  if (rest.length === 0) return [`“${head}”`];
-  const more = el("span", { attrs: { "data-part": "question-more", hidden: "" } }, ` ${rest.join(" ")}`);
-  const toggle = el("button", { class: "oc-key", attrs: { type: "button", "data-part": "more", "aria-expanded": "false" } }, "more");
-  toggle.addEventListener("click", () => {
-    const open = more.hidden;
-    more.hidden = !open;
+  if (lines.length === 0) return { rows: [el("div", { class: "oc-card__l2" }, item.issue.title)], toggle: null };
+  const last = lines.length - 1;
+  const rows = lines.map((line, i) => {
+    const text = `${i === 0 ? "“" : ""}${line}${i === last ? "”" : ""}`;
+    const attrs = i < QUESTION_LINES ? {} : { "data-part": "question-more", hidden: "" };
+    return el("div", { class: "oc-card__l2", attrs }, text);
+  });
+  const rest = rows.slice(QUESTION_LINES);
+  if (rest.length === 0) return { rows, toggle: null };
+  const toggle = el("a", { class: "oc-issue", attrs: { href: "#", role: "button", "data-part": "more", "aria-expanded": "false" } }, "more");
+  toggle.addEventListener("click", (event) => {
+    event.preventDefault();
+    const open = rest[0]!.hidden;
+    for (const row of rest) row.hidden = !open;
     toggle.textContent = open ? "less" : "more";
     toggle.setAttribute("aria-expanded", String(open));
   });
-  return [`“${head}`, more, "” ", toggle];
+  return { rows, toggle };
 }
 
 /** Line 2: one line of context for the action. The stylesheet truncates it. */
@@ -256,7 +265,7 @@ function context(item: WaitingItem, action: ActionKind, command: WaitingCommand 
       return [dot([title, tier === null ? null : `tier ${tier}`, pr && pr.checksTotal > 0 ? `${pr.checksPassed}/${pr.checksTotal} checks` : null])];
     }
     case "answer":
-      return questionNodes(item);
+      return [item.issue.title]; // unused: waitingCard renders the question as rows
     case "hands_on":
     case "deploy":
       return command === null ? [item.issue.title] : [commandSummary(command)];
@@ -286,7 +295,14 @@ export function waitingCard(item: WaitingItem, options: WaitingCardOptions): HTM
   card.appendChild(
     el("div", { class: "oc-card__l1" }, actionLabel(action), reference(item, action, options), el("span", { class: "oc-card__age" }, age(item.since, options.now))),
   );
-  card.appendChild(el("div", { class: "oc-card__l2" }, ...context(item, action, command)));
+  let toggle: HTMLElement | null = null;
+  if (action === "answer") {
+    const q = questionRows(item);
+    for (const row of q.rows) card.appendChild(row);
+    toggle = q.toggle;
+  } else {
+    card.appendChild(el("div", { class: "oc-card__l2" }, ...context(item, action, command)));
+  }
 
   const link = primaryLink(item, action);
   const side = el("div", { class: "oc-card__side" });
@@ -298,8 +314,11 @@ export function waitingCard(item: WaitingItem, options: WaitingCardOptions): HTM
   card.appendChild(side);
   // An answer's PR stays one click away, but isn't the control: the question isn't there.
   const pr = action === "answer" ? githubHref(item.pr?.url) : null;
-  if (pr !== null) {
-    card.appendChild(el("div", { class: "oc-card__l3" }, el("a", { class: "oc-issue", attrs: { href: pr, ...OUT_ATTRS, "data-part": "secondary" } }, "Open PR")));
+  if (pr !== null || toggle !== null) {
+    const l3 = el("div", { class: "oc-card__l3" });
+    if (toggle !== null) l3.appendChild(toggle);
+    if (pr !== null) l3.appendChild(el("a", { class: "oc-issue", attrs: { href: pr, ...OUT_ATTRS, "data-part": "secondary" } }, "Open PR"));
+    card.appendChild(l3);
   }
   return card;
 }
