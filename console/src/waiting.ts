@@ -15,7 +15,8 @@
  * Classes come from `console/design/components.css`; nothing here sets a colour.
  */
 import type { ActionKind, WaitingCommand, WaitingItem } from "./api.js";
-import { age, parseTierLine, plainReason, repoLabel, usd } from "./components.js";
+import { cardReference, titleRow } from "./cards.js";
+import { age, parseTierLine, plainReason, usd } from "./components.js";
 import { el, githubHref, OUT_ATTRS, type Child } from "./dom.js";
 import { actionOf, commandOf } from "./scope.js";
 
@@ -204,15 +205,14 @@ function primaryLink(item: WaitingItem, action: ActionKind): { label: string; hr
 /** "kit PR #241" or "kit #88": the PR when the item has one and the action is about it, else the issue. */
 function reference(item: WaitingItem, action: ActionKind, options: WaitingCardOptions): HTMLElement {
   const aboutPr = item.pr !== null && (action === "merge" || action === "unstick" || action === "answer");
-  const what = aboutPr ? `PR #${item.pr!.number}` : `#${item.issue.number}`;
+  const what = aboutPr ? `PR #${item.pr!.number}${item.issue.number !== item.pr!.number ? ` · #${item.issue.number}` : ""}` : `#${item.issue.number}`;
   // On a combined feed the source comes first: the same repo may be worked from two hosts.
-  const text = `${item.source === undefined ? "" : `${item.source} · `}${repoLabel(item.repo)} ${what}`;
+  const prefix = item.source === undefined ? "" : `${item.source} · `;
   const deploy = action === "deploy" ? (options.deployHref === undefined ? DEPLOY_PANEL_HREF : options.deployHref) : null;
   const href = action === "deploy" ? deploy : githubHref(aboutPr ? item.pr!.url : item.issue.url);
-  if (href === null) return el("span", { class: "oc-card__ref", attrs: { "data-part": "reference" } }, text);
   // The deploy panel is on this page; every other reference leaves for GitHub.
-  const attrs = action === "deploy" ? { href, "data-part": "reference" } : { href, ...OUT_ATTRS, "data-part": "reference" };
-  return el("a", { class: "oc-issue", attrs }, text);
+  const attrs = href === null ? {} : action === "deploy" ? {} : OUT_ATTRS;
+  return cardReference(prefix, item.repo, what, href, attrs);
 }
 
 const dot = (parts: Array<string | null | false | undefined>) => parts.filter(Boolean).join(" · ");
@@ -235,12 +235,16 @@ function questionLines(question: string | null): string[] {
  */
 function questionRows(item: WaitingItem): { rows: HTMLElement[]; toggle: HTMLElement | null } {
   const lines = questionLines(item.question);
-  if (lines.length === 0) return { rows: [el("div", { class: "oc-card__l2" }, item.issue.title)], toggle: null };
+  if (lines.length === 0) return { rows: [titleRow(item.issue.title)], toggle: null };
   const last = lines.length - 1;
   const rows = lines.map((line, i) => {
     const text = `${i === 0 ? "“" : ""}${line}${i === last ? "”" : ""}`;
-    const attrs = i < QUESTION_LINES ? {} : { "data-part": "question-more", hidden: "" };
-    return el("div", { class: "oc-card__l2", attrs }, text);
+    const row = titleRow(text);
+    if (i >= QUESTION_LINES) {
+      row.dataset.part = "question-more";
+      row.hidden = true;
+    }
+    return row;
   });
   const rest = rows.slice(QUESTION_LINES);
   if (rest.length === 0) return { rows, toggle: null };
@@ -255,6 +259,13 @@ function questionRows(item: WaitingItem): { rows: HTMLElement[]; toggle: HTMLEle
   return { rows, toggle };
 }
 
+/** A merge card's tier and check counts, on their own line below the title. */
+function mergeFacts(item: WaitingItem): string {
+  const pr = item.pr;
+  const tier = parseTierLine(pr?.tierLine ?? null).tier;
+  return dot([tier === null ? null : `tier ${tier}`, pr && pr.checksTotal > 0 ? `${pr.checksPassed}/${pr.checksTotal} checks` : null]);
+}
+
 /** Line 2: one line of context for the action. The stylesheet truncates it. */
 function context(item: WaitingItem, action: ActionKind, command: WaitingCommand | null): Child[] {
   const title = item.pr?.title ?? item.issue.title;
@@ -262,7 +273,7 @@ function context(item: WaitingItem, action: ActionKind, command: WaitingCommand 
     case "merge": {
       const pr = item.pr;
       const tier = parseTierLine(pr?.tierLine ?? null).tier;
-      return [dot([title, tier === null ? null : `tier ${tier}`, pr && pr.checksTotal > 0 ? `${pr.checksPassed}/${pr.checksTotal} checks` : null])];
+      return [title];
     }
     case "answer":
       return [item.issue.title]; // unused: waitingCard renders the question as rows
@@ -301,7 +312,7 @@ export function waitingCard(item: WaitingItem, options: WaitingCardOptions): HTM
     for (const row of q.rows) card.appendChild(row);
     toggle = q.toggle;
   } else {
-    card.appendChild(el("div", { class: "oc-card__l2" }, ...context(item, action, command)));
+    card.appendChild(titleRow(...(context(item, action, command) as Array<Node | string>)));
   }
 
   const link = primaryLink(item, action);
@@ -314,8 +325,10 @@ export function waitingCard(item: WaitingItem, options: WaitingCardOptions): HTM
   card.appendChild(side);
   // An answer's PR stays one click away, but isn't the control: the question isn't there.
   const pr = action === "answer" ? githubHref(item.pr?.url) : null;
-  if (pr !== null || toggle !== null) {
+  const facts = action === "merge" ? mergeFacts(item) : "";
+  if (pr !== null || toggle !== null || facts !== "") {
     const l3 = el("div", { class: "oc-card__l3" });
+    if (facts !== "") l3.appendChild(el("span", { attrs: { "data-part": "facts" } }, facts));
     if (toggle !== null) l3.appendChild(toggle);
     if (pr !== null) l3.appendChild(el("a", { class: "oc-issue", attrs: { href: pr, ...OUT_ATTRS, "data-part": "secondary" } }, "Open PR"));
     card.appendChild(l3);

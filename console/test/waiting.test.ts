@@ -80,9 +80,10 @@ describe("action label", () => {
 describe("card lines and primary button", () => {
   it("shows the reference and age on line 1, and the PR title, tier and checks on a merge card", () => {
     const node = card(byAction("merge"));
-    expect(text(node.querySelector(".oc-card__l1 [data-part=reference]"))).toBe("factory · secure-agent-workflow PR #55");
+    expect(text(node.querySelector(".oc-card__l1 [data-part=reference]"))).toBe("factory · secure-agent-workflow PR #55 · #47");
     expect(text(node.querySelector(".oc-card__age"))).toBe("12m");
-    expect(text(node.querySelector(".oc-card__l2"))).toBe("feat: validate requests with zod · tier 2 · 9/9 checks");
+    expect(text(node.querySelector(".oc-card__l2"))).toBe("feat: validate requests with zod");
+    expect(text(node.querySelector(".oc-card__l3"))).toBe("tier 2 · 9/9 checks");
     expect(node.classList.contains("oc-card--waiting")).toBe(true);
   });
 
