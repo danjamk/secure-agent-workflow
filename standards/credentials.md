@@ -31,6 +31,28 @@ The parts:
 3. **Values never pass through an AI assistant or a file.** Create the token in the dashboard and paste it straight into `broker.sh setup` or `broker.sh set`.
 4. **An agent asks for a credential by adding a manifest entry.** It names the entry by this convention, says why in `purpose`, and lists the permissions. The approver merges it, and the operator creates and stores the value.
 
+## Credentials outside the broker
+
+A repo may declare every credential it uses in `infra/credentials.yml`, not only the ones a pipeline reads: an operator's local token, a GitHub App kept in a password manager. Seven optional fields say where such a credential lives and why it exists: `store`, `kind`, `vault`, `item`, `description`, `rotate` and `issue`. `deploy/credentials/credentials.example.yml` lists them.
+
+- `store` is a comma-separated list of `broker`, `1password` and `github-secret`. An entry without it is a broker entry, so existing manifests mean what they did.
+- The broker stores and checks only entries whose `store` includes `broker`, and only those need `exposure`.
+- The validator checks every entry's name, system, target, kind and store, broker or not, and still rejects any field outside the list.
+
+```yaml
+  - name: cloudflare-tail-token
+    system: cloudflare
+    kind: cloudflare-token
+    target: dev
+    store: 1password
+    vault: dev-example
+    purpose: Read Worker logs locally with wrangler tail
+    permissions: "Account > Workers Tail > Read, on the app's Workers only"
+    description: Reads the app's dev Worker logs with wrangler tail. Stored in dev-example, item app-dev.
+    rotate: standards/credentials.md
+    issue: "#1"
+```
+
 ## What the tools do
 
 - The manifest validator rejects a `name` that doesn't start with `<system>-` and end in `-token`, `-key` or `-secret`.

@@ -32,6 +32,10 @@ check   The daily job's status (#55), run by daily-check.sh
         expiring within 14 days or past rotate_days. In GitHub Actions it uses
         the role's credentials from the environment instead of AWS_PROFILE.
 
+Every command validates the whole manifest but acts only on entries whose
+`store` includes `broker`; an entry without `store` is a broker entry. Others,
+such as `store: 1password`, belong to an operator-side tool reading the same file.
+
 --manifest reads a local file instead of the default branch, for trying a
 manifest before it merges. Values are never printed. A human runs this, never
 the agent. Standard library only; calls the aws and gh CLIs.
@@ -54,8 +58,14 @@ REPO_ROOT = HERE.parent.parent
 MANIFEST_PATH = "infra/credentials.yml"
 REGION = os.environ.get("AWS_REGION", "us-east-1")
 
-FIELDS = {"name", "system", "target", "exposure", "purpose", "permissions", "check", "rotate_days"}
-REQUIRED = ("name", "system", "target", "exposure", "purpose")
+BROKER_FIELDS = {"name", "system", "target", "exposure", "purpose", "permissions", "check", "rotate_days"}
+# Optional fields for an operator-side tool that reads the same manifest, for
+# credentials that live outside the broker too. Validated here, otherwise unused.
+OPERATOR_FIELDS = {"kind", "store", "vault", "item", "description", "rotate", "issue"}
+FIELDS = BROKER_FIELDS | OPERATOR_FIELDS
+REQUIRED = ("name", "system", "target", "purpose")
+KINDS = {"github-app", "github-token", "cloudflare-token", "access-service-token", "webhook", "secret"}
+STORES = {"1password", "broker", "github-secret"}
 EXPOSURES = {"dev": ("preview", "staging"), "prod": ("prod",)}
 IDENTITY_EXPOSURE = {"dev": "preview", "prod": "prod"}  # where <system>-account-id lives
 PLACEHOLDER = "placeholder"
@@ -132,7 +142,15 @@ def validate(entries: list) -> None:
                              "kind is token, key or secret (standards/credentials.md)")
         if e["target"] not in EXPOSURES:
             raise ValueError(f"{label}: target must be dev or prod")
-        if e["exposure"] not in EXPOSURES[e["target"]]:
+        if "kind" in e and e["kind"] not in KINDS:
+            raise ValueError(f"{label}: kind must be one of {', '.join(sorted(KINDS))}")
+        stores = [s.strip() for s in e.get("store", "broker").split(",")]
+        if not all(stores) or set(stores) - STORES or len(set(stores)) != len(stores):
+            raise ValueError(f"{label}: store must be a comma-separated list of {', '.join(sorted(STORES))}")
+        e["store"] = stores
+        if "broker" in stores and not e.get("exposure"):
+            raise ValueError(f"{label}: missing 'exposure' (required when store includes broker)")
+        if e.get("exposure") and e["exposure"] not in EXPOSURES[e["target"]]:
             allowed = " or ".join(EXPOSURES[e["target"]])
             raise ValueError(f"{label}: exposure for the {e['target']} target must be {allowed}")
         if "rotate_days" in e:
@@ -295,16 +313,25 @@ def stored_names(path: str) -> list:
     return out or []
 
 
+def brokered(entries: list) -> list:
+    """The entries the broker stores and checks: those whose store includes broker."""
+    others = [e["name"] for e in entries if "broker" not in e["store"]]
+    if others:
+        print(f"INFO  not stored in the broker, so not checked here: {', '.join(others)}")
+    return [e for e in entries if "broker" in e["store"]]
+
+
 def load_manifest(repo: str, local_file) -> list:
+    """The manifest's broker entries. Every entry is validated, broker or not."""
     if local_file:
         print(f"Manifest: {local_file} (local file, not the default branch)")
-        return parse_manifest(Path(local_file).read_text())
+        return brokered(parse_manifest(Path(local_file).read_text()))
     try:
         content = gh("api", f"repos/{repo}/contents/{MANIFEST_PATH}", "--jq", ".content")
     except RuntimeError as err:
         raise RuntimeError(f"no {MANIFEST_PATH} on {repo}'s default branch ({err})") from None
     print(f"Manifest: {MANIFEST_PATH} on {repo}'s default branch")
-    return parse_manifest(base64.b64decode(content).decode())
+    return brokered(parse_manifest(base64.b64decode(content).decode()))
 
 
 def factory_identities() -> dict:
@@ -473,7 +500,8 @@ def cmd_set(repo: str, name: str, dry_run: bool, manifest_file) -> int:
     entries = load_manifest(repo, manifest_file)
     e = next((x for x in entries if x["name"] == name), None)
     if e is None:
-        print(f"{name} is not declared in the manifest. Declared: {', '.join(x['name'] for x in entries)}")
+        print(f"{name} is not a broker credential in the manifest. "
+              f"Broker credentials: {', '.join(x['name'] for x in entries) or 'none'}")
         return 1
     print(f"\n{name}")
     describe(repo_name, e)
