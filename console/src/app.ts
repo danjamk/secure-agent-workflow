@@ -18,7 +18,8 @@ import { runsChart } from "./chart.js";
 import { loadVersion, versionFooter, type VersionInfo } from "./version.js";
 import { getFactory, getRuns, getWaiting, type Factory, type Fetch, type Run, type Runs, type Waiting } from "./api.js";
 import { createCheckController } from "./check.js";
-import { checkPanels, cockpit, loadScope, saveScope, type StorageLike } from "./cockpit.js";
+import { HISTORY_PAGE, checkPanels, cockpit, loadScope, saveScope, type StorageLike } from "./cockpit.js";
+import { startHistory } from "./history.js";
 import { createQueueController, feedQueues, type QueueView } from "./controls.js";
 import {
   alarmCard,
@@ -225,7 +226,7 @@ function header(s: Snapshot | null, feed: FeedState, layout: Layout, queues: Que
     "font-weight": "600",
     "letter-spacing": pager ? "-.3px" : "-.4px",
   });
-  const right = css(el("div", {}), { "margin-left": "auto", display: "flex", "align-items": "center", gap: "14px" });
+  const right = css(el("div", {}), { "margin-left": "auto", display: "flex", "align-items": "center", gap: pager ? "8px 10px" : "14px", ...(pager ? { "flex-wrap": "wrap", "justify-content": "flex-end" } : {}) });
   const head = css(el("header", { class: "oc-header" }, name), {
     display: "flex",
     "align-items": "center",
@@ -251,6 +252,7 @@ function header(s: Snapshot | null, feed: FeedState, layout: Layout, queues: Que
     const left = crossSourceNote(s.factory);
     if (left !== null) append(right, css(el("span", { attrs: { "data-part": "cross-note" } }, left), { ...MONO, color: "var(--blocked)" }));
   }
+  append(right, el("a", { class: "oc-key oc-key--out oc-key--chip", attrs: { href: HISTORY_PAGE, "data-part": "history-nav" } }, "History"));
   append(right, feedStatus(feed, { clock: true }));
   append(right, queues.refresh(), check);
   if (s) append(right, css(mono(`@${s.factory.operator.login}`, "var(--text-3)"), pager ? { "font-size": "11px" } : {}));
@@ -1220,7 +1222,11 @@ export function wireHoverCards(root: HTMLElement): void {
 
 // ---- The shell -------------------------------------------------------------
 
-type MediaQuery = { matches: boolean; addEventListener?(type: "change", listener: () => void): void };
+type MediaQuery = {
+  matches: boolean;
+  addEventListener?(type: "change", listener: () => void): void;
+  removeEventListener?(type: "change", listener: () => void): void;
+};
 
 export type AppOptions = {
   root: HTMLElement;
@@ -1483,11 +1489,10 @@ export function startApp(options: AppOptions): App {
   const ticker = setInterval(() => {
     if (!stopped) render();
   }, TICK_MS);
-  for (const m of [media, wideMedia]) {
-    m.addEventListener?.("change", () => {
-      if (!stopped) render(true);
-    });
-  }
+  const onMedia = () => {
+    if (!stopped) render(true);
+  };
+  for (const m of [media, wideMedia]) m.addEventListener?.("change", onMedia);
 
   render(true);
   loop();
@@ -1506,6 +1511,7 @@ export function startApp(options: AppOptions): App {
       queues.destroy();
       checks.destroy();
       root.removeEventListener("click", onRefresh);
+      for (const m of [media, wideMedia]) m.removeEventListener?.("change", onMedia);
       root.removeEventListener("click", onScope);
       root.removeEventListener("click", onTab);
       clearInterval(ticker);
@@ -1515,9 +1521,13 @@ export function startApp(options: AppOptions): App {
   };
 }
 
-// The page loads this file as app.js into an empty #app (index.html). Tests
-// import it without that element, so nothing starts on import there.
+// The cockpit loads this file as app.js into an empty #app (index.html); history.html
+// marks its #app with data-page="history". Tests import it without that element, so
+// nothing starts on import there.
 if (typeof document !== "undefined") {
   const root = document.getElementById("app");
-  if (root) startApp({ root });
+  if (root) {
+    if (root.getAttribute("data-page") === "history") startHistory({ root });
+    else startApp({ root });
+  }
 }

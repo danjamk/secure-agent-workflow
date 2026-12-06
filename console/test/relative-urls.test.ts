@@ -2,7 +2,7 @@
 // build works at / and under a source's path such as /<source>/.
 import { describe, expect, it } from "vitest";
 
-const files = import.meta.glob<string>(["../index.html", "../src/**/*.ts"], {
+const files = import.meta.glob<string>(["../index.html", "../history.html", "../src/**/*.ts"], {
   eager: true,
   query: "?raw",
   import: "default",
@@ -13,7 +13,7 @@ const ROOTED = /\b(?:fetch\s*\(\s*|(?:src|href)\s*=\s*)["'`]\//g;
 
 describe("URLs relative to the page", () => {
   it("reads the page and the client", () => {
-    expect(Object.keys(files)).toEqual(expect.arrayContaining(["../index.html", "../src/api.ts"]));
+    expect(Object.keys(files)).toEqual(expect.arrayContaining(["../index.html", "../history.html", "../src/api.ts"]));
   });
 
   it("catches a URL with a leading slash", () => {
@@ -32,5 +32,11 @@ describe("URLs relative to the page", () => {
     const html = files["../index.html"]!;
     for (const asset of ['href="tokens.css"', 'href="components.css"', 'src="app.js"']) expect(html).toContain(asset);
     expect(html).toMatch(/<div id="app"><\/div>/);
+  });
+
+  it("serves history.html like the cockpit, with the same assets and the history page's marker", () => {
+    const html = files["../history.html"]!;
+    for (const asset of ['href="tokens.css"', 'href="components.css"', 'src="app.js"']) expect(html).toContain(asset);
+    expect(html).toMatch(/<div id="app" data-page="history"><\/div>/);
   });
 });
