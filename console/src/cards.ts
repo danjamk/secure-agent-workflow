@@ -58,8 +58,9 @@ export function cardReference(prefix: string, repo: string, what: string, href: 
     href === null
       ? el("span", { class: "oc-card__ref", attrs: common }, name, " ", number)
       : el("a", { class: "oc-issue", attrs: { href, ...common } }, name, " ", number);
-  // The reference takes the room it needs, so the number is never what is cut.
-  return setStyles(node, { display: "flex", gap: "0.4ch", "flex-shrink": "0", "min-width": "0", "max-width": "100%" });
+  // The reference shrinks to the row (the stylesheet's flex: 0 1 auto); inside it only the repo
+  // span gives way, so the number is never what is cut.
+  return setStyles(node, { display: "flex", gap: "0.4ch", "min-width": "0" });
 }
 
 /** A card's title row: it wraps to two lines before it cuts (the stylesheet's is one clipped line). */

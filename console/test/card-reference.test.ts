@@ -45,6 +45,11 @@ describe.each([390, 720])("at %ipx", (width) => {
     // Only the repo name shortens.
     expect(repo.style.getPropertyValue("text-overflow")).toBe("ellipsis");
     expect(repo.textContent).toContain("an-extremely-long-repository-name");
+    // The reference itself must be able to shrink to the row, or a long repo pushes the number out.
+    const ref = card.querySelector<HTMLElement>("[data-part=reference]")!;
+    expect(ref.style.getPropertyValue("flex-shrink")).toBe("");
+    expect(ref.style.getPropertyValue("max-width")).toBe("");
+    expect(ref.style.getPropertyValue("min-width")).toBe("0");
     expect(width).toBeGreaterThan(0);
   });
 
