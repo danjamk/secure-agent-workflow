@@ -232,6 +232,9 @@ export function workPanel(w: WorkView, scope: string): HTMLElement {
   return el("div", { class: "oc-panel oc-work", attrs: { "data-part": "work" } }, head, counts, stack, repos);
 }
 
+/** The id of the expanded spend view the dial controls. */
+export const SPEND_DETAIL_ID = "spend-detail";
+
 // ---- Spend ----------------------------------------------------------------------
 
 const polar = (cx: number, cy: number, r: number, deg: number): [number, number] => [
@@ -311,14 +314,22 @@ function spendStripCompact(v: SpendView): HTMLElement {
 }
 
 /** The spend panel: the dial, its footer and the phone strip. Spend is the factory's, whatever the scope. */
-export function spendPanel(v: SpendView, options: { wide?: boolean } = {}): HTMLElement {
+export function spendPanel(v: SpendView, options: { wide?: boolean; open?: boolean } = {}): HTMLElement {
   const forecast = forecastText(v);
   const foot = el(
     "div",
     { class: "oc-spend__foot", attrs: { "data-part": "spend-foot" } },
-    forecast === null ? null : el("span", {}, "◦ ", el("b", {}, usdShort(Math.round(v.forecastUsd ?? 0))), " forecast by midnight"),
-    el("span", {}, v.runwayLine),
+    forecast === null ? null : el("span", {}, "◦ ", el("b", {}, usdShort(Math.round(v.forecastUsd ?? 0))), " forecast by midnight · ", v.runwayLine),
+    forecast === null ? el("span", {}, v.runwayLine) : null,
   );
+  // The dial opens the full gauge: a button, so Enter and Space work and Escape closes (the page listens).
+  const open = options.open === true;
+  const dial = el(
+    "button",
+    { attrs: { type: "button", "data-spend-toggle": open ? "hide" : "show", "aria-expanded": open ? "true" : "false", "aria-controls": SPEND_DETAIL_ID, "aria-label": `${open ? "Hide" : "Show"} the full spend gauge` } },
+    spendDial(v),
+  );
+  for (const [k, val] of Object.entries({ background: "none", border: "0", padding: "0", margin: "0", color: "inherit", cursor: "pointer", display: "block", width: "100%" })) dial.style.setProperty(k, val);
   const head = el(
     "div",
     { class: "oc-sect" },
@@ -326,7 +337,7 @@ export function spendPanel(v: SpendView, options: { wide?: boolean } = {}): HTML
     el("span", { class: "oc-sect__end" }, "API-equivalent"),
   );
   head.style.setProperty("align-self", "stretch");
-  const panel = el("div", { class: "oc-panel oc-spend", attrs: { "data-part": "spend" } }, head, spendDial(v), spendStripCompact(v), foot);
+  const panel = el("div", { class: "oc-panel oc-spend", attrs: { "data-part": "spend" } }, head, dial, spendStripCompact(v), foot);
   // Without the 24-hour panel the dial takes its column too.
   if (options.wide === true) panel.style.setProperty("grid-column", "span 2");
   return panel;
@@ -369,12 +380,17 @@ export function cockpit(
   s: Snapshot,
   scopeKey: string | null,
   now: number,
-  options: { wide: boolean },
+  options: { wide: boolean; /** The expanded spend view, when the operator has opened it. */ detail?: HTMLElement | null },
 ): { nav: HTMLElement | null; band: HTMLElement; chip: ScopeChip; view: Snapshot } {
   const { chip, chips, view } = scopeOf(s, scopeKey);
   const day = dayPanel(s.factory.last24h, chip.key);
-  const children: Child[] = [workPanel(workView(view, now), chip.key), spendPanel(spendView(s.factory, now), { wide: options.wide && day === null }), day];
+  const children: Child[] = [workPanel(workView(view, now), chip.key), spendPanel(spendView(s.factory, now), { wide: options.wide && day === null, open: options.detail != null }), day];
   const band = el("section", { class: "oc-cockpit", attrs: { "aria-label": "Cockpit", "data-part": "cockpit" } });
   append(band, ...children);
+  if (options.detail != null) {
+    options.detail.id = SPEND_DETAIL_ID;
+    options.detail.style.setProperty("grid-column", "1 / -1");
+    band.appendChild(options.detail);
+  }
   return { nav: scopeNav(chips), band, chip, view };
 }

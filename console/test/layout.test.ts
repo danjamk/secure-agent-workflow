@@ -177,7 +177,7 @@ describe("the stacks at each width", () => {
     });
   }
 
-  it("keeps the stacks under the band and above the spend detail", async () => {
+  it("keeps the stacks under the band, with the spend detail closed until the dial opens it", async () => {
     vi.useFakeTimers({ now: START });
     for (const width of [390, 720, 1440]) {
       const { root, app } = await bootAt(width);
@@ -187,7 +187,8 @@ describe("the stacks at each width", () => {
       const floor = page.querySelector('[data-part="floor"]')!;
       const parts = [...floor.children].map((c) => c.getAttribute("data-part") ?? c.getAttribute("data-section"));
       expect(parts[0]).toBe("stacks-block");
-      expect(parts.at(-1)).toBe("spend");
+      expect(parts).not.toContain("spend");
+      expect(page.querySelector('[data-part="floor"] .oc-gauge')).toBeNull();
       app.stop();
       document.body.replaceChildren();
     }

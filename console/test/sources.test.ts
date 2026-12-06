@@ -37,12 +37,12 @@ const panels = (page: Element) => [...page.querySelectorAll<HTMLElement>('[data-
 const panelOf = (page: Element, source: string) => panels(page).find((p) => p.dataset.source === source)!;
 
 const desktop = (s: Snapshot, feed = liveFeed(s)) => {
-  const page = renderDesktop(s, feed, NOW);
+  const page = renderDesktop(s, feed, NOW, undefined, "three", undefined, null, undefined, true);
   document.body.replaceChildren(page);
   return page;
 };
 const pager = (s: Snapshot, feed = liveFeed(s)) => {
-  const page = renderPager(s, feed, NOW);
+  const page = renderPager(s, feed, NOW, undefined, undefined, null, "waiting", undefined, true);
   document.body.replaceChildren(page);
   return page;
 };

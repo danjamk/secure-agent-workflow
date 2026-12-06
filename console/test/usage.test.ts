@@ -23,7 +23,7 @@ function render(name: string, now: string, layout: "desktop" | "pager" = "deskto
   edit?.(s.factory);
   const t = at(now);
   const feed = feedState({ now: t, startedAt: t - 10_000, lastSuccessAt: t, generatedAt: [s.factory.generatedAt] });
-  const page = layout === "desktop" ? renderDesktop(s, feed, t) : renderPager(s, feed, t);
+  const page = layout === "desktop" ? renderDesktop(s, feed, t, undefined, "three", undefined, null, undefined, true) : renderPager(s, feed, t, undefined, undefined, null, "waiting", undefined, true);
   document.body.replaceChildren(page);
   return page;
 }
