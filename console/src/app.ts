@@ -63,6 +63,7 @@ import {
   type NextEntry,
   nowView,
   panelFactory,
+  idleLine,
   pauseText,
   queueAction,
   queuePanels,
@@ -695,6 +696,8 @@ function sourcePanel(s: Snapshot, panel: QueuePanel, feed: FeedState, now: numbe
   }
   const status = css(el("div", { attrs: { "data-part": "source-status" } }, queueStatus(panel, queues)), { "font-size": "13px", color: "var(--text-1)" });
   body.push(status);
+  const idle = idleLine(panel);
+  if (idle !== null) body.push(css(el("div", { class: "oc-alarm__meta", attrs: { "data-part": "source-idle" } }, idle), { "font-size": "13px" }));
   if (panel.pause) body.push(pauseBlock(panel.pause, { now: lost && own.lastFreshAt !== null ? own.lastFreshAt : now, density: "compact" }));
 
   const content = degraded(css(el("div", { attrs: { "data-part": "source-body" } }, ...body), { display: "flex", "flex-direction": "column", gap: "10px" }), lost);
@@ -908,8 +911,9 @@ export function renderDesktop(
   scope: string | null = null,
   deploy: DeployUi = feedDeployUi,
   spendOpen = false,
+  queueOpen = false,
 ): HTMLElement {
-  const band = s === null ? null : cockpit(s, scope, now, { wide: columns === "three", detail: spendOpen ? spendSection(s, feed, now) : null });
+  const band = s === null ? null : cockpit(s, scope, now, { wide: columns === "three", detail: spendOpen ? spendSection(s, feed, now) : null, queueOpen });
   const check = s === null || band === null ? null : queues.check.scope(checkPanels(band.chip, s));
   const root = page(header(s, feed, "desktop", queues, check), bannerRow(s, feed, "desktop"));
   root.setAttribute("data-layout", "desktop");
@@ -920,6 +924,7 @@ export function renderDesktop(
   }
   append(root, cockpitBlock(band, feed, "desktop"));
   append(root, floor(s, band, feed, now, stops, queues, "desktop", false, "waiting", deploy));
+  append(root, band.sheet);
   return root;
 }
 
@@ -1176,8 +1181,9 @@ export function renderPager(
   tab: StackTab = "waiting",
   deploy: DeployUi = feedDeployUi,
   spendOpen = false,
+  queueOpen = false,
 ): HTMLElement {
-  const band = s === null ? null : cockpit(s, scope, now, { wide: false, detail: spendOpen ? pagerSpendDetail(s, feed, now) : null });
+  const band = s === null ? null : cockpit(s, scope, now, { wide: false, detail: spendOpen ? pagerSpendDetail(s, feed, now) : null, queueOpen });
   const check = s === null || band === null ? null : queues.check.scope(checkPanels(band.chip, s));
   const root = page(header(s, feed, "pager", queues, check), pagerNotice(s, feed));
   root.setAttribute("data-layout", "pager");
@@ -1188,6 +1194,7 @@ export function renderPager(
   }
   append(root, cockpitBlock(band, feed, "pager"));
   append(root, floor(s, band, feed, now, stops, queues, "pager", true, tab, deploy));
+  append(root, band.sheet);
   return root;
 }
 
@@ -1337,6 +1344,7 @@ export function startApp(options: AppOptions): App {
   let deployOpen = false;
   /** The operator opened the full spend gauge from the cockpit dial. */
   let spendOpen = false;
+  let queueOpen = false;
 
   const layout = (): Layout => (media.matches ? "pager" : "desktop");
   const columns = (): Columns => (wideMedia.matches ? "three" : "two");
@@ -1434,7 +1442,7 @@ export function startApp(options: AppOptions): App {
   function render(force = false): void {
     const t = now();
     const f = feed();
-    const key = JSON.stringify([layout(), columns(), f.state, Math.floor(t / MINUTE), dataVersion, version, inFlight, scope, tab, deployOpen, spendOpen]);
+    const key = JSON.stringify([layout(), columns(), f.state, Math.floor(t / MINUTE), dataVersion, version, inFlight, scope, tab, deployOpen, spendOpen, queueOpen]);
     if (!force && key === renderedKey) {
       if (f.state === "lost") {
         const chip = root.querySelector(".oc-header .oc-feed");
@@ -1451,7 +1459,7 @@ export function startApp(options: AppOptions): App {
     if (stops.holding() || queues.holding() || deploys.holding()) return;
     const mark = focusMark(root);
 
-    const view = layout() === "pager" ? renderPager(snapshot, f, t, stops.view, views, scope, tab, deployUi(), spendOpen) : renderDesktop(snapshot, f, t, stops.view, columns(), views, scope, deployUi(), spendOpen);
+    const view = layout() === "pager" ? renderPager(snapshot, f, t, stops.view, views, scope, tab, deployUi(), spendOpen, queueOpen) : renderDesktop(snapshot, f, t, stops.view, columns(), views, scope, deployUi(), spendOpen, queueOpen);
     // The pager has no issue hover cards (desktop only), but its API-equivalent captions open theirs the same way.
     wireHoverCards(view);
     root.replaceChildren(view, ...(version === null ? [] : [versionFooter(version)]));
@@ -1567,6 +1575,26 @@ export function startApp(options: AppOptions): App {
   root.addEventListener("click", onSpendToggle);
   root.addEventListener("keydown", onSpendKey);
 
+  /** The Queued count opens the queue; Close, Escape or a tap on the backdrop closes it and returns to the count. */
+  const setQueue = (open: boolean) => {
+    if (queueOpen === open) return;
+    queueOpen = open;
+    render(true);
+    root.querySelector<HTMLElement>(open ? 'button[data-part="queue-close"]' : "button[data-queue-toggle]")?.focus();
+  };
+  const onQueueClick = (event: Event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const button = target.closest<HTMLElement>("button[data-queue-toggle]");
+    if (button) setQueue(button.getAttribute("data-queue-toggle") === "show");
+    else if (queueOpen && target.getAttribute("data-part") === "queue-backdrop") setQueue(false);
+  };
+  const onQueueKey = (event: KeyboardEvent) => {
+    if (event.key === "Escape" && queueOpen) setQueue(false);
+  };
+  root.addEventListener("click", onQueueClick);
+  root.addEventListener("keydown", onQueueKey);
+
   const ticker = setInterval(() => {
     if (!stopped) render();
   }, TICK_MS);
@@ -1596,6 +1624,8 @@ export function startApp(options: AppOptions): App {
       root.removeEventListener("click", onDeployToggle);
       root.removeEventListener("click", onSpendToggle);
       root.removeEventListener("keydown", onSpendKey);
+      root.removeEventListener("click", onQueueClick);
+      root.removeEventListener("keydown", onQueueKey);
       root.removeEventListener("click", onRefresh);
       for (const m of [media, wideMedia]) m.removeEventListener?.("change", onMedia);
       root.removeEventListener("click", onScope);

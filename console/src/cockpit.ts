@@ -12,10 +12,10 @@
  * repos, and without `last24h` the 24-hour panel is left out.
  */
 import { age, repoLabel, usd } from "./components.js";
-import { append, el, svg, type Child } from "./dom.js";
+import { append, el, githubHref, OUT_ATTRS, svg, type Child } from "./dom.js";
 import { ALL, chipFor, inScope, repoCounts, scopeChips, scoped, totalCounts, type RepoCounts, type ScopeChip } from "./scope.js";
 import type { Factory, Run, Runs, Waiting } from "./api.js";
-import { CAUTION_SHARE, duration, queuePanels, spendView, type QueuePanel, type SpendView } from "./view.js";
+import { CAUTION_SHARE, duration, holdText, idleLine, nextGroups, nextView, queuePanels, spendView, type QueuePanel, type SpendView } from "./view.js";
 
 const MINUTE = 60_000;
 
@@ -129,11 +129,26 @@ export function repoLabelText(r: RepoCounts): string {
  * the items it tags; a project with none tagged has no sources to check.
  */
 export function checkPanels(chip: ScopeChip, s: Snapshot): QueuePanel[] {
-  const panels = queuePanels(s.factory).filter((p) => p.controls.check === true);
+  return panelsInScope(chip, s, queuePanels(s.factory).filter((p) => p.controls.check === true));
+}
+
+/** The panels that hold something in the scope; with All, or on a single-source feed, every one. */
+function panelsInScope(chip: ScopeChip, s: Snapshot, panels: QueuePanel[]): QueuePanel[] {
   if (chip.repos === null || s.factory.sources === null) return panels;
   const named = new Set<string>();
   for (const x of [...s.waiting.items, ...s.runs.runs, ...s.factory.queue]) if (x.source !== undefined && inScope(chip, x.repo)) named.add(x.source);
   return panels.filter((p) => p.source !== null && named.has(p.source));
+}
+
+/** The idle lines for the work panel: each idle source in scope, named when there are several. Dormant sources give none. */
+export function idleLines(chip: ScopeChip, s: Snapshot): string[] {
+  const panels = s.factory.sources === null ? [] : panelsInScope(chip, s, s.factory.sources.map((p) => ({ ...p })));
+  const lines: string[] = [];
+  for (const p of panels) {
+    const line = idleLine(p);
+    if (line !== null) lines.push(s.factory.sources !== null && s.factory.sources.length > 1 ? `${p.source}: ${line}` : line);
+  }
+  return lines;
 }
 
 /** The snapshot cut to the chosen chip, with the chips and the chip itself. */
@@ -172,14 +187,19 @@ function segment(cls: string, n: number): HTMLElement | null {
   return node;
 }
 
-function count(kind: "needs" | "running" | "queued", label: string, n: number, sub: string): HTMLElement {
-  return el(
-    "div",
-    { class: `oc-count oc-count--${kind}${n === 0 ? " oc-count--zero" : ""}`, attrs: { "data-part": `count-${kind}` } },
-    el("span", { class: "oc-count__label" }, label),
-    el("span", { class: "oc-count__n" }, String(n)),
-    el("span", { class: "oc-count__sub" }, sub),
-  );
+/** The id of the queue panel the Queued count opens. */
+export const QUEUE_PANEL_ID = "queue-panel";
+
+function count(kind: "needs" | "running" | "queued", label: string, n: number, sub: string, open: boolean | null = null): HTMLElement {
+  const attrs: Record<string, string> = { "data-part": `count-${kind}` };
+  const kids = [el("span", { class: "oc-count__label" }, label), el("span", { class: "oc-count__n" }, String(n)), el("span", { class: "oc-count__sub" }, sub)];
+  const cls = `oc-count oc-count--${kind}${n === 0 ? " oc-count--zero" : ""}`;
+  // The queued count is a button when there is a queue to open.
+  if (open === null) return el("div", { class: cls, attrs }, ...kids);
+  Object.assign(attrs, { type: "button", "data-queue-toggle": open ? "hide" : "show", "aria-expanded": String(open), "aria-controls": QUEUE_PANEL_ID, "aria-haspopup": "dialog", "aria-label": `${n} queued. ${open ? "Hide" : "Show"} the queue` });
+  const button = el("button", { class: cls, attrs }, ...kids);
+  for (const [k, val] of Object.entries({ background: "none", border: "0", padding: "0", margin: "0", color: "inherit", cursor: "pointer", font: "inherit", "text-align": "left" })) button.style.setProperty(k, val);
+  return button;
 }
 
 function repoRow(r: RepoCounts, scope: string): HTMLAnchorElement {
@@ -204,14 +224,14 @@ function repoRow(r: RepoCounts, scope: string): HTMLAnchorElement {
 }
 
 /** The work panel: counts, one stacked bar, a thin bar per repo. */
-export function workPanel(w: WorkView, scope: string): HTMLElement {
+export function workPanel(w: WorkView, scope: string, options: { idle?: string[]; queueOpen?: boolean } = {}): HTMLElement {
   const queuedSub = w.queued === 0 ? "queue empty" : `${w.ready} ready · ${w.held} held`;
   const counts = el(
     "div",
     { class: "oc-counts" },
     count("needs", "Waiting on me", w.waiting, w.oldest === null ? "nothing waiting" : `oldest ${w.oldest}`),
     count("running", "Running", w.running, w.longest === null ? "nothing running" : `longest ${w.longest}`),
-    count("queued", "Queued", w.queued, queuedSub),
+    count("queued", "Queued", w.queued, queuedSub, w.queued > 0 || options.queueOpen === true ? options.queueOpen === true : null),
   );
   const stack = el(
     "div",
@@ -229,7 +249,56 @@ export function workPanel(w: WorkView, scope: string): HTMLElement {
   );
   const repos = w.repos.length === 0 ? null : el("div", { class: "oc-repos", attrs: { "data-part": "repos" } }, ...w.repos.map((r) => repoRow(r, scope)));
   repos?.style.setProperty("--unit", `${100 / w.scale}%`);
-  return el("div", { class: "oc-panel oc-work", attrs: { "data-part": "work" } }, head, counts, stack, repos);
+  const idle = (options.idle ?? []).map((line) => el("div", { class: "oc-alarm__meta", attrs: { "data-part": "idle-line" } }, line));
+  return el("div", { class: "oc-panel oc-work", attrs: { "data-part": "work" } }, head, counts, stack, repos, ...idle);
+}
+
+/**
+ * The queue: every queued issue with all its holds in plain words, grouped by
+ * source on a combined feed. `s` is already cut to the scope. A dialog over a
+ * backdrop; the page closes it on Escape, the Close button or a tap on the backdrop.
+ */
+export function queueSheet(s: Snapshot, chip: ScopeChip): HTMLElement {
+  const entries = nextView(s.runs, s.waiting, s.factory);
+  const title = chip.repos === null ? "Queue" : `Queue · ${chip.label}`;
+  const close = el("button", { attrs: { type: "button", "data-queue-toggle": "hide", "aria-label": "Close the queue", "data-part": "queue-close" } }, "Close");
+  const head = el("div", { class: "oc-sect" }, el("h2", { attrs: { id: `${QUEUE_PANEL_ID}-h` } }, title), el("span", { class: "oc-sect__end" }, String(entries.length)), close);
+  const body = el("div", { attrs: { "data-part": "queue-list" } });
+  for (const group of nextGroups(entries, Infinity, Infinity)) {
+    const list = el("ul", { attrs: { "data-part": "queue-group", "data-source": group.source ?? "" } });
+    if (group.source !== null) body.appendChild(el("h3", { attrs: { "data-part": "queue-source" } }, `${group.source} · ${group.total}`));
+    for (const { item } of group.shown) {
+      const holds = item.reasons.length === 0 ? ["no reason given"] : item.reasons.map(holdText);
+      const label = `${repoLabel(item.repo)}#${item.issue.number}`;
+      const href = githubHref(item.issue.url);
+      const ref = href === null ? el("span", {}, label) : el("a", { attrs: { href, ...OUT_ATTRS } }, label);
+      list.appendChild(
+        el(
+          "li",
+          { attrs: { "data-queued": `${item.repo}#${item.issue.number}` } },
+          ref,
+          " ",
+          el("span", {}, item.issue.title),
+          el("div", { class: "oc-alarm__meta", attrs: { "data-part": "queue-holds" } }, holds.join(" · ")),
+        ),
+      );
+    }
+    body.appendChild(list);
+  }
+  if (entries.length === 0) body.appendChild(el("span", { class: "oc-alarm__meta", attrs: { "data-part": "queue-empty" } }, "Nothing queued."));
+  const sheet = el("div", { class: "oc-panel", attrs: { id: QUEUE_PANEL_ID, role: "dialog", "aria-modal": "true", "aria-labelledby": `${QUEUE_PANEL_ID}-h`, "data-part": "queue-panel" } }, head, body);
+  const backdrop = el("div", { attrs: { "data-part": "queue-backdrop" } }, sheet);
+  const set = (n: HTMLElement, props: Record<string, string>) => {
+    for (const [k, v] of Object.entries(props)) n.style.setProperty(k, v);
+  };
+  set(backdrop, { position: "fixed", inset: "0", background: "rgba(0,0,0,.5)", display: "flex", "align-items": "flex-start", "justify-content": "center", padding: "10vh 12px 12px", "z-index": "50", "overflow-y": "auto" });
+  set(sheet, { width: "min(640px, 100%)", "max-height": "80vh", "overflow-y": "auto", padding: "14px", "box-sizing": "border-box" });
+  set(body, { display: "flex", "flex-direction": "column", gap: "8px" });
+  for (const ul of body.querySelectorAll<HTMLElement>("ul")) set(ul, { margin: "0", padding: "0", "list-style": "none", display: "flex", "flex-direction": "column", gap: "8px" });
+  for (const h of body.querySelectorAll<HTMLElement>("h3")) set(h, { margin: "8px 0 0", "font-size": "12px", color: "var(--text-2)", "font-weight": "500" });
+  set(head.querySelector<HTMLElement>("h2")!, { margin: "0", "font-size": "14px", "font-weight": "600" });
+  set(close, { "margin-left": "auto", cursor: "pointer", "min-height": "32px" });
+  return backdrop;
 }
 
 /** The id of the expanded spend view the dial controls. */
@@ -383,11 +452,11 @@ export function cockpit(
   s: Snapshot,
   scopeKey: string | null,
   now: number,
-  options: { wide: boolean; /** The expanded spend view, when the operator has opened it. */ detail?: HTMLElement | null },
-): { nav: HTMLElement | null; band: HTMLElement; chip: ScopeChip; view: Snapshot } {
+  options: { wide: boolean; /** The expanded spend view, when the operator has opened it. */ detail?: HTMLElement | null; queueOpen?: boolean },
+): { nav: HTMLElement | null; band: HTMLElement; chip: ScopeChip; view: Snapshot; sheet: HTMLElement | null } {
   const { chip, chips, view } = scopeOf(s, scopeKey);
   const day = dayPanel(s.factory.last24h, chip.key);
-  const children: Child[] = [workPanel(workView(view, now), chip.key), spendPanel(spendView(s.factory, now), { wide: options.wide && day === null, open: options.detail != null }), day];
+  const children: Child[] = [workPanel(workView(view, now), chip.key, { idle: idleLines(chip, s), queueOpen: options.queueOpen === true }), spendPanel(spendView(s.factory, now), { wide: options.wide && day === null, open: options.detail != null }), day];
   const band = el("section", { class: "oc-cockpit", attrs: { "aria-label": "Cockpit", "data-part": "cockpit" } });
   append(band, ...children);
   if (options.detail != null) {
@@ -395,5 +464,5 @@ export function cockpit(
     options.detail.style.setProperty("grid-column", "1 / -1");
     band.appendChild(options.detail);
   }
-  return { nav: scopeNav(chips), band, chip, view };
+  return { nav: scopeNav(chips), band, chip, view, sheet: options.queueOpen === true ? queueSheet(view, chip) : null };
 }

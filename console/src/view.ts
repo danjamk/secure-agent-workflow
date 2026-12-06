@@ -191,6 +191,42 @@ export function reasonText(reason: { kind: WaitReasonKind; detail: string }): st
   }
 }
 
+/**
+ * One hold in the words the queue panel uses: "blocked by #270",
+ * "area lock: dispatch", "waiting for a slot". `other` is the feed's own words,
+ * such as "next milestone".
+ */
+export function holdText(reason: { kind: WaitReasonKind; detail: string }): string {
+  const issue = reason.detail.match(/#\d+/)?.[0];
+  const area = reason.detail.match(/area:([\w.-]+)/)?.[1];
+  switch (reason.kind) {
+    case "blocker":
+      return issue ? `blocked by ${issue}` : reason.detail || "blocked";
+    case "area_lock":
+      return area ? `area lock: ${area}` : reason.detail || "area lock";
+    case "slot":
+      return "waiting for a slot";
+    case "spend":
+      return "daily spend cap";
+    case "paused":
+      return "queue paused";
+    case "other":
+      return reason.detail || "held";
+  }
+}
+
+/**
+ * A source's idle line, "Idle: waiting on review (#270)", or null when the feed
+ * sent none or the source is dormant on purpose.
+ */
+export function idleLine(panel: { idle?: { reason: string; detail: string }; dormant?: boolean }): string | null {
+  if (panel.dormant === true || panel.idle === undefined) return null;
+  const words = panel.idle.reason.replace(/[_-]+/g, " ").trim();
+  const detail = panel.idle.detail.trim();
+  if (words === "" && detail === "") return "Idle";
+  return `Idle: ${words}${words !== "" && detail !== "" ? ` (${detail})` : detail}`;
+}
+
 export type NextEntry = {
   item: Factory["queue"][number];
   /** The source it belongs to on a combined feed, else null. */

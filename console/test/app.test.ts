@@ -99,7 +99,7 @@ describe("the control room with each fixture", () => {
       // Never approve or merge in the console: no buttons but Stop, the gauge's face toggle, Check now, the scope chips and the Deploy panel's keys.
       for (const b of page.querySelectorAll("button")) {
         const allowed = ["oc-stop", "oc-seg__key", "oc-copy"].some((c) => b.classList.contains(c)) || b.closest(".oc-log") !== null;
-        expect(allowed || ["data-check-source", "data-check-sources", "data-scope", "data-tab-select", "data-deploy-hold", "data-deploy-toggle", "data-spend-toggle"].some((a) => b.hasAttribute(a))).toBe(true);
+        expect(allowed || ["data-check-source", "data-check-sources", "data-scope", "data-tab-select", "data-deploy-hold", "data-deploy-toggle", "data-spend-toggle", "data-queue-toggle"].some((a) => b.hasAttribute(a))).toBe(true);
         expect(text(b)).not.toMatch(/approve|merge/i);
       }
       // Every link leaves for GitHub, is the run's log, or opens History, relative to the page.
