@@ -175,7 +175,14 @@ export type SourceSummary = {
   controls: Controls;
   /** Phase 2: this source's own last 24 hours. Absent on an older feed. */
   last24h?: Last24h;
+  /** Why a source that should be working isn't (diligence-kit #278). Absent when it is working, or on an older feed. */
+  idle?: Idle;
+  /** True for a source that is dormant on purpose: it never shows an idle line. Absent on an older feed. */
+  dormant?: boolean;
 };
+
+/** `reason` is a short code such as `waiting_on_review`; `detail` is the feed's own words, such as `#270`. Either may be empty. */
+export type Idle = { reason: string; detail: string };
 
 /** GET api/factory */
 export type Factory = Origin & {
@@ -533,6 +540,8 @@ export const checkFactory = record<Factory>({
         queued: int,
         controls,
         last24h,
+        idle: tolerant(record<Idle>({ reason: (v, p) => (v === undefined || v === null ? "" : str(v, p)), detail: (v, p) => (v === undefined || v === null ? "" : str(v, p)) })),
+        dormant: tolerant(bool),
       }),
     ),
   ),
