@@ -39,6 +39,11 @@ async function boot(d: Json) {
 }
 afterEach(() => {
   vi.useRealTimers();
+  try {
+    window.localStorage.clear();
+  } catch {
+    // No storage here: nothing was saved.
+  }
   document.body.replaceChildren();
 });
 
