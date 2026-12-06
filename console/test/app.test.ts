@@ -96,10 +96,10 @@ describe("the control room with each fixture", () => {
       expect(page.querySelectorAll('[data-part="waiting-card"]')).toHaveLength(view.cards.filter((c) => "item" in c && c.item !== undefined).length);
       expect(page.querySelectorAll('[data-part="running-card"]')).toHaveLength(s.runs.runs.filter((r) => r.state === "running").length);
       expect(gaugeText(page)).toContain(`$${s.factory.spend.todayUsd.toFixed(2)}`);
-      // Never approve or merge in the console: no buttons but Stop, the gauge's face toggle, Check now and the scope chips.
+      // Never approve or merge in the console: no buttons but Stop, the gauge's face toggle, Check now, the scope chips and the Deploy panel's keys.
       for (const b of page.querySelectorAll("button")) {
         const allowed = ["oc-stop", "oc-seg__key", "oc-copy"].some((c) => b.classList.contains(c)) || b.closest(".oc-log") !== null;
-        expect(allowed || ["data-check-source", "data-check-sources", "data-scope", "data-tab-select"].some((a) => b.hasAttribute(a))).toBe(true);
+        expect(allowed || ["data-check-source", "data-check-sources", "data-scope", "data-tab-select", "data-deploy-hold", "data-deploy-toggle"].some((a) => b.hasAttribute(a))).toBe(true);
         expect(text(b)).not.toMatch(/approve|merge/i);
       }
       // Every link leaves for GitHub, is the run's log, or opens History, relative to the page.

@@ -619,6 +619,7 @@ export const routes = {
   pause: "api/pause",
   resume: "api/resume",
   check: "api/check",
+  deploy: "api/deploy",
   history: (days: number) => `api/history?days=${days}`,
 } as const;
 
@@ -685,6 +686,29 @@ export async function checkNow(source: string | null, fetchFn: Fetch = defaultFe
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(source === null ? {} : { source }),
+    });
+  } catch (error) {
+    throw new ApiError("network", url, error instanceof Error ? error.message : String(error));
+  }
+  if (response.status !== 202 && response.status !== 200) {
+    throw new ApiError("status", url, `expected 202, got ${response.status}`, response.status);
+  }
+}
+
+/**
+ * Asks the deployer to install a component's ready build (devbox#95): one request
+ * per hold, never retried. Only when `factory.deploy.available` is true. The
+ * body of the 202 is not read: the feed's `deploy` shows the steps and the end
+ * state, and nothing is assumed from the request.
+ */
+export async function requestDeploy(component: string, fetchFn: Fetch = defaultFetch): Promise<void> {
+  const url = routes.deploy;
+  let response: Response;
+  try {
+    response = await fetchFn(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ component }),
     });
   } catch (error) {
     throw new ApiError("network", url, error instanceof Error ? error.message : String(error));
