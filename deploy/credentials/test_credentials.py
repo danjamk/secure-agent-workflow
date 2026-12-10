@@ -36,6 +36,34 @@ credentials:
     purpose: Payments
 """
 
+# A broker entry the operator also keeps in 1Password, and an entry the broker
+# never sees: a GitHub App that lives only in 1Password.
+MIXED = """\
+credentials:
+  - name: cloudflare-deploy-token
+    system: cloudflare
+    kind: cloudflare-token
+    target: dev
+    store: broker, 1password
+    vault: dev-example
+    exposure: preview
+    purpose: Deploy preview and staging Workers
+    description: Deploys the app's dev Workers. Stored: broker and dev-example / app-dev.
+    rotate: standards/credentials.md
+    issue: "#12"
+  - name: github-planner-key
+    system: github
+    kind: github-app
+    target: dev
+    store: 1password
+    vault: dev-example
+    item: app-dev
+    purpose: The planning agent's GitHub App
+    description: Private key for the planning agent's App. Stored: dev-example / app-dev.
+    rotate: standards/credentials.md
+    issue: "#12"
+"""
+
 
 def entry(**over):
     e = {"name": "tok", "system": "cloudflare", "target": "dev", "exposure": "preview",
@@ -61,7 +89,8 @@ class Manifest(unittest.TestCase):
 
     def test_example_manifest_parses(self):
         entries = c.parse_manifest((HERE / "credentials.example.yml").read_text())
-        self.assertEqual([e["exposure"] for e in entries], ["preview", "preview", "staging"])
+        self.assertEqual([e["exposure"] for e in c.brokered(entries)], ["preview", "preview", "staging"])
+        self.assertEqual([e["name"] for e in entries if "broker" not in e["store"]], ["cloudflare-tail-token"])
 
     def bad(self, text, fragment):
         with self.assertRaises(ValueError) as ctx:
@@ -104,6 +133,39 @@ class Manifest(unittest.TestCase):
 
     def test_rejects_name_without_role(self):
         self.bad(GOOD.replace("stripe-secret-key", "stripe-key"), "<system>-<role>-<kind>")
+
+    def test_entry_without_store_is_broker(self):
+        self.assertEqual([e["store"] for e in c.parse_manifest(GOOD)], [["broker"], ["broker"]])
+
+    def test_mixed_broker_and_operator_entries(self):
+        entries = c.parse_manifest(MIXED)
+        self.assertEqual([e["store"] for e in entries], [["broker", "1password"], ["1password"]])
+        self.assertNotIn("exposure", entries[1])
+        self.assertEqual(entries[1]["issue"], "#12")
+        self.assertEqual([e["name"] for e in c.brokered(entries)], ["cloudflare-deploy-token"])
+
+    def test_rejects_broker_entry_without_exposure(self):
+        self.bad(MIXED.replace("    exposure: preview\n", ""), "missing 'exposure'")
+
+    def test_rejects_entry_without_store_or_exposure(self):
+        self.bad(GOOD.replace("    exposure: prod\n", ""), "missing 'exposure'")
+
+    def test_still_rejects_unknown_field_on_operator_entry(self):
+        self.bad(MIXED + "    owner: dan\n", "unknown field")
+
+    def test_rejects_unknown_store(self):
+        self.bad(MIXED.replace("store: 1password\n", "store: vault\n"), "store must be")
+
+    def test_rejects_empty_or_repeated_store(self):
+        self.bad(MIXED.replace("store: 1password\n", "store: 1password,\n"), "store must be")
+        self.bad(MIXED.replace("store: 1password\n", "store: 1password, 1password\n"), "store must be")
+
+    def test_rejects_unknown_kind(self):
+        self.bad(MIXED.replace("kind: github-app", "kind: app"), "kind must be")
+
+    def test_still_checks_exposure_on_operator_entry(self):
+        self.bad(MIXED.replace("    store: 1password\n", "    store: 1password\n    exposure: prod\n"),
+                 "must be preview or staging")
 
     def test_dashboard_name(self):
         e = entry(name="cloudflare-deploy-token")
