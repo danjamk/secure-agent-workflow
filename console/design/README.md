@@ -1,6 +1,6 @@
 # Operator console design
 
-The visual system and the Phase 1 and Phase 2 screens for the operator console (spec 0002). Direction 4b subtle. Phase 1 is dark only; from Phase 2 there is a light theme too. Built in Claude Design; this folder is the copy the build uses.
+The visual system and the Phase 1, 2 and 3 screens for the operator console (spec 0002). Direction 4b subtle. Phase 1 is dark only; from Phase 2 there is a light theme too. Built in Claude Design; this folder is the copy the build uses.
 
 ## Files
 
@@ -13,8 +13,10 @@ The visual system and the Phase 1 and Phase 2 screens for the operator console (
 | `components/<Name>.md` | One spec per component: what it is, variants and states, rules, what the consumer provides |
 | `screens/phase-1.md` | The Phase 1 screens: layout, sections, rows, states, data fields and link-outs |
 | `screens/phase-2.md` | The Phase 2 screens: the cockpit, card stacks, deploy panel and History, at 1440, 720 and 390px, in both themes |
+| `screens/phase-3.md` | The Phase 3 screens: the dashboard on one screen, and the phone layout. Replaces Phase 2's cockpit, stacks and deploy panel |
 | `reference/*.dc.html` | The approved Phase 1 artboards as HTML, for exact spacing and copy. They use these stylesheets; open one in a browser to see it |
 | `reference/phase-2-*.html` | The Phase 2 artboards. Responsive: resize the window, add `?theme=light`, or `?tab=running` on a phone width. `phase-2.js` draws their dials and charts from sample values |
+| `reference/phase-3-*.html` | The approved Phase 3 artboards, static, one file per state |
 
 Build against `tokens.css` and `components.css`, and match `reference/` for layout and copy. When a screen needs something the system lacks, add it to `tokens.json` and a component spec first.
 
