@@ -1,0 +1,115 @@
+<!doctype html>
+<!-- Static copy of an approved Phase 3 artboard (screens/phase-3.md). Sample data. Reference for layout and copy, not code to ship. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone, waiting</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../components.css">
+<style>
+body{margin:0;background:#0c162f}
+.ph button{font-family:inherit;cursor:pointer}
+.ph button:focus-visible,.ph select:focus-visible{outline:2px solid var(--approval);outline-offset:-2px}
+.ph-scroll{overflow-y:auto;scrollbar-width:none}
+</style>
+</head>
+<body>
+<div class="ph" style="width: 390px; height: 844px; box-sizing: border-box; overflow: hidden; background: linear-gradient(180deg, var(--chassis-top), var(--chassis-bottom) 22%); color: var(--text-1); font-family: var(--font-sans); display: flex; flex-direction: column;">
+  <header style="flex: none; display: flex; align-items: center; gap: 10px; height: 60px; padding: 0 16px; border-bottom: 1px solid var(--seam);">
+    <select aria-label="Project" style="flex: 1; min-width: 0; height: 44px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--well); color: var(--text-1); font: 500 16px var(--font-sans); box-shadow: inset 0 0 0 1px var(--key-top);">
+      <option>All projects (20)</option>
+      <optgroup label="butterfly account"><option>diligence-kit</option><option>reference-build</option></optgroup>
+      <optgroup label="factory account"><option>secure-agent-workflow</option><option>website</option></optgroup>
+    </select>
+    <span style="display: inline-flex; align-items: center; gap: 7px; font: 400 12px/1 var(--font-mono); color: var(--text-2);"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: var(--running);"></span>Live 4:12 PM</span>
+    <button class="oc-key" type="button" style="height: 44px; padding: 0 14px;">Check</button>
+  </header>
+    <div style="flex: none; padding: 10px 16px 12px;">
+      <div role="group" aria-label="Show" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;">
+          <button type="button" aria-pressed="true" style="border: 0; border-radius: 9px; padding: 10px 10px 11px; text-align: left; color: var(--text-1); background: var(--key-top); box-shadow: inset 0 0 0 1px #4a68a8">
+            <span style="display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500;"><span aria-hidden="true" style="width: 9px; height: 9px; border-radius: 2px; flex: none; background: var(--needs)"></span>Waiting</span>
+            <span style="display: block; margin-top: 8px; font: 500 32px/1 var(--font-mono); letter-spacing: -1px; color: var(--text-1)">6</span>
+          </button>
+          <button type="button" aria-pressed="false" style="border: 0; border-radius: 9px; padding: 10px 10px 11px; text-align: left; color: var(--text-1); background: transparent; box-shadow: inset 0 0 0 1px var(--key-top)">
+            <span style="display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500;"><span aria-hidden="true" style="width: 9px; height: 9px; border-radius: 2px; flex: none; background: var(--running)"></span>Running</span>
+            <span style="display: block; margin-top: 8px; font: 500 32px/1 var(--font-mono); letter-spacing: -1px; color: var(--text-1)">3</span>
+          </button>
+          <button type="button" aria-pressed="false" style="border: 0; border-radius: 9px; padding: 10px 10px 11px; text-align: left; color: var(--text-1); background: transparent; box-shadow: inset 0 0 0 1px var(--key-top)">
+            <span style="display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500;"><span aria-hidden="true" style="width: 9px; height: 9px; border-radius: 2px; flex: none; background: var(--waiting)"></span>Queued</span>
+            <span style="display: block; margin-top: 8px; font: 500 32px/1 var(--font-mono); letter-spacing: -1px; color: var(--text-1)">10</span>
+          </button>
+      </div>
+      <div role="img" aria-label="6 waiting on you, 3 running, 1 ready, 9 can’t start yet" style="display: flex; gap: 2px; height: 14px; margin-top: 10px; border-radius: 3px; overflow: hidden;">
+        <span style="flex: 6 0 0; background: var(--needs)"></span><span style="flex: 3 0 0; background: var(--running)"></span><span style="flex: 1 0 0; background: var(--waiting)"></span><span style="flex: 9 0 0; background: repeating-linear-gradient(135deg, #7f93b8 0 2px, #1b2a4d 2px 5px)"></span>
+      </div>
+    </div>
+    <div class="ph-scroll" style="flex: 1; min-height: 0; padding: 0 16px 16px; display: flex; flex-direction: column; gap: 8px;">
+      <div style="display: flex; align-items: baseline; gap: 8px; padding: 2px 0;"><h1 style="margin: 0; font-size: 17px; font-weight: 600;">Waiting on you</h1><span style="margin-left: auto; font-size: 13px; color: var(--text-2);">oldest 8h</span></div>
+          <article class="oc-panel" style="flex: none; padding: 4px 14px 12px;">
+            <button type="button" aria-expanded="true" style="display: block; width: 100%; border: 0; background: transparent; color: inherit; text-align: left; padding: 8px 0 10px;">
+              <span style="display: flex; align-items: center; gap: 8px; font: 400 12px/1.4 var(--font-mono); color: var(--text-2);">
+                <span style="display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: 3px; flex: none; font: 700 10px/1 var(--font-label); letter-spacing: .6px; color: var(--act-merge); background: var(--act-merge-bg)">MERGE</span>
+                <span style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">diligence-kit PR #371</span><span style="margin-left: auto; flex: none;">8h</span>
+              </span>
+              <span style="display: block; margin-top: 7px; font-size: 16px; line-height: 1.35;">Flag template placeholders left in pages</span>
+            </button>
+              <div style="display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 6px 10px; padding-bottom: 12px; font-size: 14px; line-height: 1.4;">
+                <span style="color: var(--text-2);">Checks</span><span>9 of 9 passed</span><span style="color: var(--text-2);">Risk</span><span>Tier 2: changes the smoke test and kit doctor</span><span style="color: var(--text-2);">Files</span><span>tools/doctor.py, tests/smoke.py, and 2 more</span><span style="color: var(--text-2);">Starts</span><span>#352 and #353</span>
+              </div>
+              <button class="oc-key oc-key--primary" type="button" style="width: 100%; height: 44px; justify-content: center; font-size: 15px;">Open PR ↗</button>
+          </article>
+          <article class="oc-panel" style="flex: none; padding: 4px 14px 12px;">
+            <button type="button" aria-expanded="false" style="display: block; width: 100%; border: 0; background: transparent; color: inherit; text-align: left; padding: 8px 0 10px;">
+              <span style="display: flex; align-items: center; gap: 8px; font: 400 12px/1.4 var(--font-mono); color: var(--text-2);">
+                <span style="display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: 3px; flex: none; font: 700 10px/1 var(--font-label); letter-spacing: .6px; color: var(--act-answer); background: var(--act-answer-bg)">ANSWER</span>
+                <span style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">notes-app #226</span><span style="margin-left: auto; flex: none;">3h</span>
+              </span>
+              <span style="display: block; margin-top: 7px; font-size: 16px; line-height: 1.35;">“Should an import keep the original file dates, or use the upload date?”</span>
+            </button>
+          </article>
+          <article class="oc-panel" style="flex: none; padding: 4px 14px 12px;">
+            <button type="button" aria-expanded="false" style="display: block; width: 100%; border: 0; background: transparent; color: inherit; text-align: left; padding: 8px 0 10px;">
+              <span style="display: flex; align-items: center; gap: 8px; font: 400 12px/1.4 var(--font-mono); color: var(--text-2);">
+                <span style="display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: 3px; flex: none; font: 700 10px/1 var(--font-label); letter-spacing: .6px; color: var(--act-handson); background: var(--act-handson-bg)">HANDS-ON</span>
+                <span style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">secure-agent-workflow #222</span><span style="margin-left: auto; flex: none;">2h</span>
+              </span>
+              <span style="display: block; margin-top: 7px; font-size: 16px; line-height: 1.35;">Make the dispatcher check required on main</span>
+            </button>
+          </article>
+          <article class="oc-panel" style="flex: none; padding: 4px 14px 12px;">
+            <button type="button" aria-expanded="false" style="display: block; width: 100%; border: 0; background: transparent; color: inherit; text-align: left; padding: 8px 0 10px;">
+              <span style="display: flex; align-items: center; gap: 8px; font: 400 12px/1.4 var(--font-mono); color: var(--text-2);">
+                <span style="display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: 3px; flex: none; font: 700 10px/1 var(--font-label); letter-spacing: .6px; color: var(--act-unstick); background: var(--act-unstick-bg)">UNSTICK</span>
+                <span style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">notes-app PR #231</span><span style="margin-left: auto; flex: none;">1h</span>
+              </span>
+              <span style="display: block; margin-top: 7px; font-size: 16px; line-height: 1.35;">Import fails on empty folders</span>
+            </button>
+          </article>
+          <article class="oc-panel" style="flex: none; padding: 4px 14px 12px;">
+            <button type="button" aria-expanded="false" style="display: block; width: 100%; border: 0; background: transparent; color: inherit; text-align: left; padding: 8px 0 10px;">
+              <span style="display: flex; align-items: center; gap: 8px; font: 400 12px/1.4 var(--font-mono); color: var(--text-2);">
+                <span style="display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: 3px; flex: none; font: 700 10px/1 var(--font-label); letter-spacing: .6px; color: var(--act-merge); background: var(--act-merge-bg)">MERGE</span>
+                <span style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">website PR #41</span><span style="margin-left: auto; flex: none;">26m</span>
+              </span>
+              <span style="display: block; margin-top: 7px; font-size: 16px; line-height: 1.35;">Add the writing index page</span>
+            </button>
+          </article>
+          <article class="oc-panel" style="flex: none; padding: 4px 14px 12px;">
+            <button type="button" aria-expanded="false" style="display: block; width: 100%; border: 0; background: transparent; color: inherit; text-align: left; padding: 8px 0 10px;">
+              <span style="display: flex; align-items: center; gap: 8px; font: 400 12px/1.4 var(--font-mono); color: var(--text-2);">
+                <span style="display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: 3px; flex: none; font: 700 10px/1 var(--font-label); letter-spacing: .6px; color: var(--act-merge); background: var(--act-merge-bg)">MERGE</span>
+                <span style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">diligence-kit PR #392</span><span style="margin-left: auto; flex: none;">12m</span>
+              </span>
+              <span style="display: block; margin-top: 7px; font-size: 16px; line-height: 1.35;">Show the source filter in context tools</span>
+            </button>
+          </article>
+    </div>
+  <nav aria-label="Sections" style="flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); height: 82px; box-sizing: border-box; padding-bottom: 26px; background: var(--panel-bottom); border-top: 1px solid var(--key-top);">
+      <button type="button" aria-current="page" style="border: 0; background: transparent; display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 15px; font-weight: 600; color: var(--text-1); box-shadow: inset 0 2px 0 var(--running)">Now<span style="min-width: 20px; height: 20px; box-sizing: border-box; padding: 0 5px; border-radius: 10px; font: 600 12px/20px var(--font-mono); text-align: center; color: #0c162f; background: var(--needs)">6</span></button>
+      <button type="button" aria-current="false" style="border: 0; background: transparent; display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 15px; font-weight: 500; color: var(--text-2); box-shadow: none">Spend</button>
+      <button type="button" aria-current="false" style="border: 0; background: transparent; display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 15px; font-weight: 500; color: var(--text-2); box-shadow: none">Updates<span style="min-width: 20px; height: 20px; box-sizing: border-box; padding: 0 5px; border-radius: 10px; font: 600 12px/20px var(--font-mono); text-align: center; color: #0c162f; background: var(--act-deploy)">2</span></button>
+  </nav>
+</div>
+</body>
+</html>
